@@ -10,7 +10,7 @@ from http.server import ThreadingHTTPServer
 from unittest.mock import patch
 from uuid import uuid4
 
-from hub import Handler, Room
+from hub import Handler, Room, bind_hub
 
 
 class RoomTest(unittest.TestCase):
@@ -41,6 +41,53 @@ class RoomTest(unittest.TestCase):
     def post(self, body, *, token=None, parent=None, headers=None, room=1, fact=None):
         return self.request("POST", "/api/messages", {"body": body, "token": token or str(uuid4()),
                             "parent": parent, "room": room, "fact": fact}, headers)
+
+    def test_idle_poll_skips_serialization_but_another_writer_and_deadlines_are_visible(self):
+        with bind_hub(0) as server:
+            server.room = self.room
+            thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02})
+            thread.start()
+
+            def poll(tag="", room=1):
+                conn = HTTPConnection(*server.server_address, timeout=3)
+                try:
+                    conn.request("GET", f"/api/room?room={room}", headers={"If-None-Match": tag})
+                    response = conn.getresponse()
+                    return response.status, response.getheader("ETag"), response.read()
+                finally:
+                    conn.close()
+
+            try:
+                status, initial, data = poll()
+                self.assertEqual(status, 200)
+                self.assertTrue(initial)
+                self.assertEqual(json.loads(data)["turns"], [])
+                with patch.object(self.room, "history", wraps=self.room.history) as read:
+                    self.assertEqual(poll(initial), (304, initial, b""))
+                    read.assert_not_called()
+                self.assertEqual(poll(initial, room=99)[0], 404)
+                self.post("새 자료 → 출처 → 회의록")
+                status, current, data = poll(initial)
+                self.assertEqual(status, 200)
+                self.assertNotEqual(initial, current)
+                self.assertEqual(len(json.loads(data)["facts"]), 1)
+                db = sqlite3.connect(self.db)
+                try:
+                    with db:
+                        db.execute("UPDATE turns SET status='pending', deadline=9999999999")
+                    self.assertEqual(poll(current)[:2], (200, None))
+                    with db:
+                        db.execute("UPDATE turns SET deadline=0")
+                    status, _, data = poll()
+                    self.assertEqual(json.loads(data)["turns"][0]["status"], "error")
+                    # Expiry itself committed a write during the previous poll.
+                    _, settled, _ = poll()
+                    self.assertEqual(poll(settled)[0], 304)
+                finally:
+                    db.close()
+            finally:
+                server.shutdown()
+                thread.join()
 
     def test_direct_room_routes_plain_messages_and_keeps_its_own_history(self):
         direct = {"project": 1, "name": "코드봇"}

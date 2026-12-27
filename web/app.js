@@ -19,8 +19,11 @@
   let graphView = search.get("tab") === "graph";
   let workspace, project, channel, room, editing, saving = false;
   let parentId = null, factId = null, busy = false, retry = null;
+  let targets = [];
+  const sampleTools = ["할 일 정리", "링크 모음"];
+  const sampleNote = "토요일 독서 모임 준비\n- [x] 장소 예약\n- [ ] 다음 책 투표 열기\n- [ ] 참석자에게 일정 보내기\n읽을거리 https://example.org/books";
   let revision = 0, workspaceRevision = 0, turnsKey, factsKey, chatDirty = true, graphDirty = true;
-  let workspaceDue = 0;
+  let workspaceDue = 0, roomTag = null;
   const turnKeys = new Map();
 
   function element(tag, text, className) {
@@ -50,6 +53,10 @@
       method:"POST", headers:{"Content-Type":"application/json","X-Botzip":"1"},
       body:JSON.stringify(payload)
     });
+    return readJSON(res);
+  }
+
+  async function readJSON(res) {
     if (!res.ok) {
       const error = await res.json().catch(() => ({}));
       throw Error(error.error || "요청을 처리하지 못했습니다. (" + res.status + ")");
@@ -207,8 +214,8 @@
     $("edit-room").disabled = !channel;
     $("edit-room").hidden = Boolean(direct);
     $("mentions").hidden = Boolean(direct);
+    $("try-compare").hidden = Boolean(direct);
     form.dataset.direct = String(Boolean(direct));
-    input.placeholder = direct ? direct + "에게 메시지 보내기" : "메모를 쓰거나 @이름으로 팀원을 불러 보세요";
     for (const el of document.querySelectorAll("[data-start]")) el.hidden = !available(el.dataset.start);
     renderChatList();
     if ($("team-dialog").open) renderTeam();
@@ -272,6 +279,73 @@
   $("pick-team").onclick = () => {
     renderTeam();
     $("team-dialog").showModal();
+  };
+
+  function compareNotice(names) {
+    const picked = names.map(name => room.compare.find(option => option.name === name));
+    if (picked.some(item => !item)) return "사용할 수 없는 봇이 있어요. 대상을 다시 선택하세요.";
+    if (picked.every(item => item.kind === "local")) return "이 PC에서만 처리해요. 로그인이나 외부 전송이 없어요.";
+    let message = "선택한 봇에 메시지를 전송해요. 서비스 이용료가 발생할 수 있어요.";
+    if (picked.some(item => ["codex", "subscription"].includes(item.kind))) message += " CLI는 프로젝트 폴더를 읽을 수 있어요.";
+    return message;
+  }
+
+  function startCompare(names, text = "") {
+    if (busy || !room || channel.direct || factId !== null || parentId !== null) return;
+    targets = names;
+    if (!input.value.trim()) input.value = text;
+    feedback.textContent = text && input.value !== text ? "작성 중인 메시지를 유지했어요." : "";
+    controls();
+    input.focus();
+  }
+
+  $("try-compare").prepend(avatar(sampleTools, true));
+  $("try-compare").onclick = () => startCompare(sampleTools, sampleNote);
+  $("pick-compare").onclick = () => {
+    const options = $("compare-options");
+    const dialog = $("compare-dialog");
+    const selected = new Set(targets.filter(name => room.compare.some(m => m.name === name)));
+    const kinds = {http:"HTTP", codex:"Codex CLI", subscription:"구독 CLI", openai:"모델 API", mcp:"MCP"};
+    options.replaceChildren();
+    function update() {
+      const count = selected.size;
+      $("use-compare").disabled = count < 2 || count > 4;
+      $("use-compare").textContent = count + "개 선택 완료";
+      $("compare-notice").textContent = count ? compareNotice([...selected]) : "선택 후 메시지를 작성하고 전송하세요.";
+      for (const check of options.querySelectorAll("input")) check.disabled = !check.checked && count >= 4;
+    }
+    for (const local of [true, false]) {
+      options.append(element("h3", local ? "이 PC의 도구" : "이 방에 초대한 봇"));
+      const group = room.compare.filter(item => (item.kind === "local") === local);
+      if (!group.length) {
+        const link = element("a", "연결 관리에서 자동 응답 봇 추가하기", "team-connect");
+        link.href = $("setup-link").href;
+        options.append(link);
+      }
+      for (const item of group) {
+        const label = element("label");
+        const check = element("input");
+        check.type = "checkbox";
+        check.checked = selected.has(item.name);
+        check.onchange = () => {
+          if (check.checked) selected.add(item.name);
+          else selected.delete(item.name);
+          update();
+        };
+        const title = element("strong", item.name);
+        if (!local) title.append(element("small", kinds[item.kind]));
+        const info = element("span");
+        info.append(title, element("span", item.role));
+        label.append(avatar([item.name]), info, check);
+        options.append(label);
+      }
+    }
+    $("use-compare").onclick = () => {
+      dialog.close();
+      startCompare([...selected]);
+    };
+    update();
+    dialog.showModal();
   };
   for (const btn of document.querySelectorAll("[data-close]")) {
     btn.onclick = () => btn.closest("dialog").close();
@@ -358,14 +432,18 @@
   function controls() {
     const text = input.value.trimStart();
     const direct = channel?.direct;
-    const name = direct || text.match(/^@(\S+)/)?.[1];
+    const comparing = targets.length > 0;
+    const name = comparing ? null : direct || text.match(/^@(\S+)/)?.[1];
     const invalid = name && !available(name);
+    const needsCLI = room && !room.codex && (name === codeBot || (name === main && room.mainNeedsCodex));
+    const missingTarget = comparing && targets.some(n => !room.compare.some(opt => opt.name === n));
     const emptyTeam = name === main && !invited().some(automatic);
     if (name !== codeBot || !available(name)) parentId = null;
     if (!direct && !text.startsWith("@")) factId = null;
     const cannotUsePin = factId !== null && !acceptsFact(name);
     let notice = "";
-    if (invalid) notice = direct ? "연결 관리에서 이 봇의 연결을 확인하세요." :
+    if (comparing) notice = compareNotice(targets);
+    else if (invalid) notice = direct ? "연결 관리에서 이 봇의 연결을 확인하세요." :
       "이 방에서 부를 수 없는 팀원입니다. 대화방 설정에서 초대 및 연결 상태를 확인하세요.";
     else if (emptyTeam) notice = "배정 가능한 팀원이 없습니다. 연결 관리에서 외부 에이전트의 @메인 배정을 켜거나 자동 호출 봇을 초대하세요.";
     else if (cannotUsePin) notice = "이 대상에게 지식을 전달할 수 없습니다. 팀원 선택에서 다른 대상을 고르거나 첨부를 해제하세요.";
@@ -388,21 +466,31 @@
       }
     }
     const fact = factId === null ? null : room?.facts.find(f => f.id === factId);
-    $("forward").hidden = parentId === null && !fact;
-    $("forward-label").textContent = fact ? "지식 #" + fact.id + " · " + factText(fact) :
+    if (needsCLI) notice = (name === main ? "메인에 사용할 모델을 연결하거나 Codex CLI를 설치하세요. " :
+      "코드봇을 쓰려면 Codex CLI 설치와 로그인 후 봇집을 다시 시작하세요. ") + notice;
+    $("setup-link").hidden = !needsCLI;
+    $("forward").hidden = !comparing && parentId === null && !fact;
+    $("forward-label").textContent = comparing ? targets.join(" · ") : fact ? "지식 #" + fact.id + " · " + factText(fact) :
       parentId === null ? "" : "답변 #" + parentId + " 전달";
+    $("cancel").textContent = comparing ? "함께 묻기 해제" : "첨부 해제";
+    $("pick-compare").querySelector("span").textContent = comparing ? "대상 변경" : "함께 묻기";
+    $("pick-team").hidden = document.querySelector("[data-mention]").hidden = comparing;
+    input.placeholder = comparing ? "선택한 대상에게 보낼 메시지" :
+      direct ? direct + "에게 메시지 보내기" : "메모를 쓰거나 @이름으로 팀원을 불러 보세요";
     $("codex-note").textContent = notice;
     $("codex-note").hidden = !notice;
     const locked = busy || !room || !channel;
-    $("send").disabled = locked || !text || Boolean(invalid) || emptyTeam || cannotUsePin;
+    $("send").disabled = locked || !text || Boolean(invalid) || emptyTeam || cannotUsePin || needsCLI || missingTarget;
     input.readOnly = locked;
     for (const el of document.querySelectorAll("[data-start], [data-mention], #pick-team, .handoff, #cancel")) {
       el.disabled = locked;
     }
+    $("try-compare").disabled = $("pick-compare").disabled = locked || parentId !== null || factId !== null;
   }
 
   function draft(name, message, parent = null, fact = null) {
     if (busy || !room) return;
+    targets = [];
     changeView(false);
     parentId = parent;
     factId = fact;
@@ -423,6 +511,7 @@
   }
   for (const btn of document.querySelectorAll("[data-mention]")) btn.onclick = () => mention(btn.dataset.mention);
   $("cancel").onclick = () => {
+    targets = [];
     parentId = factId = null;
     controls();
     input.focus();
@@ -630,6 +719,54 @@
     return panel;
   }
 
+  function saveComparison(turn) {
+    // Indent untrusted messages as literal Markdown blocks, including embedded HTML and image URLs.
+    const literal = text => text.replace(/^/gm, "    ");
+    const sections = ["# 함께 묻기", "## 메시지", literal(turn.body)];
+    for (const task of turn.tasks) {
+      sections.push("## " + task.agent + " · " + statusLabels[task.status], literal(task.result));
+    }
+    const link = element("a");
+    link.href = URL.createObjectURL(new Blob([sections.join("\n\n") + "\n"], {type:"text/markdown;charset=utf-8"}));
+    link.download = "botzip-" + turn.id + ".md";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
+  function comparison(turn) {
+    const results = element("section", undefined, "comparison");
+    results.setAttribute("aria-label", "함께 묻기 결과");
+    const header = element("div", undefined, "result-head");
+    const status = element("strong", turn.reply || "함께 묻는 중…");
+    status.setAttribute("role", "status");
+    header.append(glyph("compare"), status);
+    if (turn.status !== "pending") {
+      const again = button("다시 묻기", () => startCompare(turn.tasks.map(t => t.agent), turn.body), "text-action handoff");
+      const save = button("Markdown 저장", () => saveComparison(turn), "text-action");
+      save.title = "Markdown 저장";
+      save.setAttribute("aria-label", save.title);
+      save.replaceChildren(glyph("download"), element("span", save.title));
+      header.append(again, save);
+    }
+    results.append(header);
+    for (const task of turn.tasks) {
+      const card = element("div", undefined, "answer");
+      card.dataset.status = task.status;
+      const title = element("div", undefined, "result-head");
+      title.append(avatar([task.agent]), element("strong", task.agent));
+      if (task.status === "done") {
+        const copy = copyButton(task.result);
+        copy.setAttribute("aria-label", task.agent + " 답변 복사");
+        title.append(copy);
+      } else {
+        title.append(element("small", statusLabels[task.status]));
+      }
+      card.append(title, element("p", task.result || "답변을 기다리고 있어요."));
+      results.append(card);
+    }
+    return results;
+  }
+
   function renderTurn(turn, delegated) {
     const box = element("article", undefined, "turn");
     box.id = "turn-" + turn.id;
@@ -647,6 +784,10 @@
     if (turn.body && window.BotzipGraph) author.prepend(captureButton(turn, "body"));
     if (actions.childElementCount) box.append(actions);
     if (!turn.bot) return box;
+    if (turn.compare) {
+      box.append(comparison(turn));
+      return box;
+    }
 
     const isFolder = turn.bot === "폴더봇";
     const reply = element("div", undefined, "reply");
@@ -730,12 +871,21 @@
   async function refreshRoom() {
     if (!channel) return;
     const request = ++revision;
-    const data = await api("/api/room?room=" + roomId);
+    const response = await fetch("/api/room?room=" + roomId, {
+      cache:"no-store", headers:roomTag ? {"If-None-Match":roomTag} : {}
+    });
+    if (response.status === 304) {
+      if (request === revision) connection();
+      return;
+    }
+    const data = await readJSON(response);
     if (request !== revision) return;
     if (data.room !== roomId) throw Error("요청한 대화방의 응답을 확인할 수 없습니다.");
+    roomTag = response.headers.get("ETag");
     data.facts ??= [];
     const nextTurns = JSON.stringify(data.turns), nextFacts = JSON.stringify(data.facts);
-    const cliChanged = room?.codex !== data.codex;
+    const cliChanged = room?.codex !== data.codex || room?.mainNeedsCodex !== data.mainNeedsCodex;
+    const optionsChanged = JSON.stringify(room?.compare) !== JSON.stringify(data.compare);
     room = data;
     if (returnMention !== null) {
       const name = returnMention;
@@ -747,6 +897,7 @@
       else feedback.textContent = "이 방의 팀원 목록에서 초대 상태를 확인하세요.";
     }
     if (cliChanged) cliState();
+    if (cliChanged || optionsChanged) controls();
     connection();
     if (turnsKey === nextTurns && factsKey === nextFacts) return;
     chatDirty ||= turnsKey !== nextTurns;
@@ -767,9 +918,11 @@
     controls();
     if ($("send").disabled) return;
     const body = input.value.trim();
-    if (!retry || retry.body !== body || retry.parent !== parentId || (retry.fact ?? null) !== factId) {
+    if (!retry || retry.body !== body || retry.parent !== parentId || (retry.fact ?? null) !== factId ||
+        JSON.stringify(retry.compare ?? []) !== JSON.stringify(targets)) {
       retry = {body, room:roomId, parent:parentId, token:crypto.randomUUID()};
       if (factId !== null) retry.fact = factId;
+      if (targets.length) retry.compare = targets;
     }
     busy = true;
     controls();
@@ -777,6 +930,7 @@
     try {
       await api("/api/messages", retry);
       retry = null;
+      targets = [];
       input.value = "";
       parentId = factId = null;
       feedback.textContent = "대화가 저장되었습니다.";

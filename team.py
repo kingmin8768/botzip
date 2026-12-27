@@ -30,6 +30,11 @@ MAX_PAYLOAD = 256 * 1024
 MAX_RESPONSE = 128 * 1024
 MAX_RESULT = 16000
 MAX_WORKERS = 4
+LOCAL_TOOLS = {
+    "할 일 정리": "미완료 체크박스와 TODO, 할 일 항목을 모아요.",
+    "링크 모음": "중복된 웹 주소를 빼고 나온 순서대로 정리해요.",
+    "글자 통계": "공백을 포함한 글자 수와 어절, 줄 수를 세요.",
+}
 # A stalled OS resolver cannot be interrupted by socket timeouts. Bound outstanding exchanges.
 _HTTP_SLOTS = threading.BoundedSemaphore(32)
 FOLDER, CODEX = "폴더봇", "코드봇"
@@ -121,7 +126,7 @@ def _json(data):
     return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
 
 
-def _post(url, payload, headers, timeout):
+def _request(url, payload, headers, timeout):
     deadline = time.monotonic() + timeout
     connection = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
     reply = Future()
@@ -130,7 +135,7 @@ def _post(url, payload, headers, timeout):
     def exchange():
         nonlocal sock
         try:
-            # A direct connection makes one POST, with no redirects, proxies or implicit credentials.
+            # A single direct request, with no redirects, proxies or implicit credentials.
             with closing(connection(url.hostname, url.port, timeout=timeout)) as conn:
                 conn.connect()
                 sock = conn.sock
@@ -138,10 +143,13 @@ def _post(url, payload, headers, timeout):
                     raise TimeoutError
                 if url.scheme == "http" and not ipaddress.ip_address(sock.getpeername()[0]).is_loopback:
                     raise TeamError("HTTP 연결은 루프백 주소만 허용합니다.")
-                conn.request("POST", url.path or "/", payload, headers)
+                conn.request("GET" if payload is None else "POST", url.path or "/", payload, headers)
                 with conn.getresponse() as response:
                     if response.status != 200:
-                        raise TeamError(f"연결 서비스의 HTTP 응답 코드가 {response.status}입니다.")
+                        hint = {401: "인증 키를 확인하세요.", 403: "해당 서비스의 접근 권한을 확인하세요.",
+                                404: "요청할 URL의 경로와 모델 ID를 확인하세요.",
+                                429: "사용량 한도를 확인하고 잠시 후 다시 시도하세요."}
+                        raise TeamError(f"HTTP {response.status} · " + hint.get(response.status, "서비스 상태를 확인하세요."))
                     expected = response.length
                     raw = response.read(MAX_RESPONSE + 1)
                 if len(raw) > MAX_RESPONSE:
@@ -170,14 +178,14 @@ def _post(url, payload, headers, timeout):
                 sock.shutdown(socket.SHUT_RDWR)
             except OSError:
                 pass
-        raise TeamError("연결 서비스 응답 시간이 초과되었습니다.") from None
+        raise TeamError("서비스 응답 시간이 초과되었습니다. 실행 상태와 응답 대기 시간을 확인하세요.") from None
     except (OSError, http.client.HTTPException):
-        raise TeamError("연결 서비스에 요청할 수 없습니다.") from None
+        raise TeamError("연결 서비스에 요청할 수 없습니다. 서버 실행 여부와 주소, 포트 번호를 확인하세요.") from None
 
 
 def _http(spec, body, token=None):
-    payload = _json(body).encode("utf-8")
-    if len(payload) > MAX_PAYLOAD:
+    payload = None if body is None else _json(body).encode("utf-8")
+    if payload and len(payload) > MAX_PAYLOAD:
         raise TeamError("요청 데이터 크기가 제한을 초과했습니다.")
     headers = {"Content-Type": "application/json; charset=utf-8", "Accept": "application/json"}
     if token is None and "api_key_env" in spec:
@@ -186,7 +194,7 @@ def _http(spec, body, token=None):
         if not token or len(token) > 8192 or not re.fullmatch(r"[!-~]+", token):
             raise TeamError("설정한 인증 환경 변수 값을 확인하세요.")
         headers["Authorization"] = "Bearer " + token
-    raw = _post(_endpoint(spec["url"]), payload, headers, spec.get("timeout_seconds", 30))
+    raw = _request(_endpoint(spec["url"]), payload, headers, spec.get("timeout_seconds", 30))
     try:
         data = json.loads(raw.decode("utf-8"))
     except (ValueError, RecursionError):
@@ -227,6 +235,48 @@ def _inputs(question, context):
         raise TeamError("요청을 1~16,000자로 입력하세요.")
     if context != "" and not _valid_text(context, 64000):
         raise TeamError("방 자료의 크기 또는 형식을 확인하세요.")
+
+
+def local_result(name, text):
+    if name == "할 일 정리":
+        items = {}
+        for line in text.splitlines():
+            match = re.fullmatch(r"(?:[-*+]\s+)?(?:\[ \]|(?:TODO|할 일)\s*[:：])\s*(.+)",
+                                 line.strip(), re.IGNORECASE)
+            if match:
+                items[match[1]] = None
+        return "\n".join("- [ ] " + item for item in items) or "남은 할 일이 없어요. ‘- [ ]’ 또는 ‘할 일:’로 표시해 보세요."
+    if name == "링크 모음":
+        links = {}
+        for link in re.findall(r"""https?://[^\s<>"'“”‘’]+""", text, re.IGNORECASE):
+            link = link.rstrip(".,;:!?。，、")
+            for left, right in ("()", "[]", "{}"):
+                excess = max(0, link.count(right) - link.count(left))
+                if excess:
+                    link = link[:len(link) - min(excess, len(link) - len(link.rstrip(right)))]
+            if link.split("://", 1)[1]:
+                links[link] = None
+        return "\n".join(links) or "웹 주소가 없어요. http:// 또는 https://로 시작하는 주소를 찾아요."
+    if name == "글자 통계":
+        return f"공백 포함 {len(text)}자 · {len(text.split())}어절 · {len(text.splitlines())}줄"
+    raise TeamError("알 수 없는 도구입니다.")
+
+
+def run_tasks(tasks, invoke, progress):
+    """Execute independently, keeping progress writes on the caller thread and results in input order."""
+    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
+        jobs = {}
+        for task in tasks:
+            name, instruction = task["agent"], task["instruction"]
+            progress(name, instruction, "running", "")
+            jobs[pool.submit(invoke, name, instruction)] = task
+        for job in as_completed(jobs):
+            task = jobs[job]
+            try:
+                task.update(status="done", result=job.result())
+            except TeamError as exc:
+                task.update(status="error", result=str(exc))
+            progress(task["agent"], task["instruction"], task["status"], task["result"])
 
 
 class Team:
@@ -280,6 +330,10 @@ class Team:
 
     def has(self, name):
         return name in self._workers
+
+    @property
+    def needs_codex(self):
+        return self._coordinator["kind"] == "codex"
 
     def request_timeout(self, name, connected, *, allowed=(), coordinator=None):
         def worker_timeout(worker):
@@ -350,19 +404,7 @@ class Team:
 
         for task in tasks:
             progress(task["agent"], task["instruction"], "pending", "")
-        with ThreadPoolExecutor(max_workers=len(tasks)) as pool:
-            jobs = {}
-            for task in tasks:
-                name, instruction = task["agent"], task["instruction"]
-                progress(name, instruction, "running", "")
-                jobs[pool.submit(self.direct, name, instruction, context, codex, folder)] = task
-            for job in as_completed(jobs):
-                task = jobs[job]
-                try:
-                    task.update(status="done", result=job.result())
-                except TeamError as exc:
-                    task.update(status="error", result=str(exc))
-                progress(task["agent"], task["instruction"], task["status"], task["result"])
+        run_tasks(tasks, lambda name, instruction: self.direct(name, instruction, context, codex, folder), progress)
 
         evidence = "\n\n".join(
             f"@{t['agent']} · {t['instruction']} ({'완료' if t['status'] == 'done' else '실패'})\n{t['result']}"

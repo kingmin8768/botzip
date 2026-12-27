@@ -9,7 +9,6 @@ import sys
 import tempfile
 import threading
 import time
-import venv
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
@@ -94,6 +93,10 @@ class DotsRuntime:
     def _install(self):
         if self.install_stamp.is_file() and self.python.is_file():
             return
+        try:
+            import venv
+        except ImportError:
+            raise RuntimeError("dots 설치에는 venv가 필요합니다. 일반 Python 3.11 이상으로 봇집 소스 버전을 실행하세요.") from None
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         try:
             if not self.python.is_file():

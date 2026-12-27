@@ -1,18 +1,47 @@
 """Distribution checks that do not need a network connection."""
 
+import hashlib
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
+import tempfile
 import unittest
 from urllib.parse import unquote, urlsplit
+import zipfile
+
+from scripts import package
 
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class RepositoryTest(unittest.TestCase):
+    def test_portable_build_requires_the_pinned_runtime_and_keeps_its_license(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            source = folder / "source.zip"
+            runtime = folder / package.RUNTIME
+            output = folder / "windows.zip"
+            with zipfile.ZipFile(source, "w") as archive:
+                archive.writestr("botzip/hub.py", "print('botzip')")
+            with zipfile.ZipFile(runtime, "w") as archive:
+                archive.writestr("python314._pth", "python314.zip\r\n.\r\n")
+                archive.writestr("LICENSE.txt", "Python license")
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                package.windows(source, output)
+            self.assertFalse(output.exists())
+            with patch.object(package, "SHA256", hashlib.sha256(runtime.read_bytes()).hexdigest()):
+                package.windows(source, output)
+            with zipfile.ZipFile(output) as archive:
+                self.assertEqual(archive.read("botzip/hub.py"), b"print('botzip')")
+                self.assertEqual(archive.read("botzip/runtime/LICENSE.txt"), b"Python license")
+                self.assertIn(b"..", archive.read("botzip/runtime/python314._pth").splitlines())
+                self.assertEqual(archive.comment, b"")
+
     def test_local_documentation_links(self):
         for folder in (ROOT, ROOT / "docs", ROOT / "examples", ROOT / "web/vendor"):
             for document in folder.glob("*.md"):

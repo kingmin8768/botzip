@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import closing
+import errno
 import hashlib
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -9,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import sqlite3
 import subprocess
 import tempfile
@@ -22,7 +24,8 @@ import connections
 import device_setup
 import knowledge
 import workspace
-from team import CODEX, FOLDER, DIRECT_TIMEOUT, TEAM_TIMEOUT, Team, TeamError, direct_timeout
+from team import (CODEX, FOLDER, DIRECT_TIMEOUT, TEAM_TIMEOUT, LOCAL_TOOLS, MAX_WORKERS,
+                  Team, TeamError, direct_timeout, local_result, run_tasks)
 
 
 WEB = Path(__file__).resolve().with_name("web")
@@ -45,6 +48,7 @@ ASSETS = {
     "/agent-relay.md": ("../docs/agent-relay.md", "text/plain"),
 }
 TIMEOUT = 120
+DEFAULT_PORT = 8765
 
 
 class Problem(Exception):
@@ -224,11 +228,11 @@ class Room:
             self.finish(job, room_id, "done", result)
         return result
 
-    def finish(self, turn, room_id, status, reply):
+    def finish(self, turn, room_id, status, reply, *, capture=True):
         with closing(self.connect()) as db, db:
             updated = db.execute("UPDATE turns SET status=?,reply=? WHERE id=? AND room_id=? AND status='pending'",
                                  (status, reply, turn, room_id))
-            if updated.rowcount and status == "done":
+            if capture and updated.rowcount and status == "done":
                 knowledge.ingest(db, room_id, turn, "reply", reply)
 
     def history(self, room_id=1):
@@ -256,7 +260,10 @@ class Room:
                 record = dict(r)
                 record["body"] = workspace.display_body(r["body"], r["bot"], channel["direct"])
                 spec = json.loads(record.pop("spec") or "{}")
-                if (record.pop("delivery_kind") or spec.get("kind")) in ("manual", "paired"):
+                kind = record.pop("delivery_kind") or spec.get("kind")
+                if kind == "compare":
+                    record["compare"] = True
+                elif kind in ("manual", "paired"):
                     record["handoff"] = {k:spec.get(k,"") for k in ("kind","service","url")}
                 turns.append({**record, "evidence": json.loads(r["evidence"]), "tasks": steps.get(r["id"], [])})
             return turns
@@ -316,6 +323,35 @@ class Room:
                 suggestions.append(proposal)
         return {"suggestions": suggestions}
 
+    def compare_options(self, channel, roster):
+        if channel["direct"]:
+            return []
+        options = [{"name": name, "role": desc, "kind": "local"} for name, desc in LOCAL_TOOLS.items()]
+        for member in roster:
+            if (member["name"] in channel["members"] and member.get("status", "verified") == "verified"
+                    and (member["kind"] in ("http", "openai", "mcp", "subscription")
+                         or (member["kind"] == "codex" and self.codex))):
+                options.append({k: member[k] for k in ("name", "role", "kind")})
+        return options
+
+    def compare(self, targets, prompt, project, room_id, turn, specialists):
+        root = Path(project["primary"])
+
+        def dispatch(member, question, context):
+            return self.run_connected(member, question, context, root, room_id, None, [])
+
+        team = self.team.with_connections(specialists, dispatch)
+
+        def invoke(name, _):
+            if name in LOCAL_TOOLS:
+                return local_result(name, prompt)
+            return team.direct(name, prompt, "", lambda text: ask_codex(self.codex, root, text), None)
+
+        tasks = [{"agent": name, "instruction": ""} for name in targets]
+        run_tasks(tasks, invoke, lambda *step: self.progress(turn, *step))
+        count = sum(task["status"] == "done" for task in tasks)
+        return ("done" if count else "error"), f"함께 묻기 · {len(tasks)}개 중 {count}개 완료"
+
     def send(self, data, *, background=False):
         if not isinstance(data, dict):
             raise Problem(400, "메시지 형식을 확인하세요.")
@@ -331,6 +367,11 @@ class Room:
         if not isinstance(body, str) or not 1 <= len(body.strip()) <= 4000:
             raise Problem(400, "메시지는 1~4,000자로 입력하세요.")
         body = body.strip()
+        targets = data.get("compare")
+        if "compare" in data and (not isinstance(targets, list) or not 2 <= len(targets) <= MAX_WORKERS
+                or not all(isinstance(n, str) for n in targets) or len(set(targets)) != len(targets)
+                or parent is not None or fact is not None):
+            raise Problem(400, "함께 물어볼 도구나 봇을 2~4개 선택하세요. 첨부한 자료는 먼저 해제하세요.")
         try:
             body.encode("utf-8")
         except UnicodeEncodeError:
@@ -340,7 +381,9 @@ class Room:
             project, channel = workspace.scope(db, room_id)
             direct = channel["direct"]
             bot, prompt = direct or "", body
-            if not direct and body.startswith("@"):
+            if targets:
+                bot = "함께 묻기"
+            elif not direct and body.startswith("@"):
                 words = body.split(maxsplit=1)
                 if len(words) != 2 or len(words[0]) == 1:
                     raise Problem(400, "등록된 참여자의 @이름 뒤에 요청을 입력하세요.")
@@ -349,20 +392,27 @@ class Room:
                 raise Problem(400, "전달할 답변과 대상 봇을 확인하세요.")
             old = db.execute("SELECT * FROM turns WHERE token=?", (token,)).fetchone()
             if old:
-                if (old["room_id"], old["body"], old["parent"], old["fact"]) != (room_id, body, parent, fact):
+                previous = None
+                if old["delivery_kind"] == "compare":
+                    previous = [r[0] for r in db.execute("SELECT agent FROM tasks WHERE turn=? ORDER BY rowid", (old["id"],))]
+                if (old["room_id"], old["body"], old["parent"], old["fact"], previous) != (room_id, body, parent, fact, targets):
                     raise Problem(409, "같은 요청 ID의 내용이 다릅니다.")
                 return old["id"]
             specialists = self.connections.bots(db)
             directory = {item["name"]: item for item in [*self.team.roster(), *specialists]}
             spec = directory.get(bot, {})
-            kind = spec.get("kind")
-            if bot and bot != "메인" and not spec:
+            kind = "compare" if targets else spec.get("kind")
+            if targets:
+                options = self.compare_options(channel, directory.values())
+                if not set(targets) <= {option["name"] for option in options}:
+                    raise Problem(400, "이 단체방에서 사용할 수 있는 도구나 초대한 봇을 선택하세요.")
+            elif bot and bot != "메인" and not spec:
                 raise Problem(400, "연결되어 있는 참여자의 @이름을 입력하세요.")
             uses_context = bot == "메인" or (bool(spec) and kind not in ("manual","folder")
                                              and spec.get("action") != "folders")
             if fact is not None and not uses_context:
                 raise Problem(400, "지식을 전달할 담당자를 선택하세요.")
-            if bot and bot != "메인" and bot not in channel["members"]:
+            if bot and not targets and bot != "메인" and bot not in channel["members"]:
                 raise Problem(400, "방 설정에서 이 담당자를 먼저 초대하세요.")
             if bot == "메인":
                 routes = self.relay.routes(db)
@@ -391,19 +441,27 @@ class Room:
             evidence = knowledge.retrieve(db, room_id, prompt, fact) if uses_context else []
             state = {"manual":"waiting_user", "paired":"waiting_agent"}.get(kind, "pending" if bot else "done")
             deadline = None
-            if state == "pending":
-                deadline = now + self.team.request_timeout(bot, {member["name"]: member for member in specialists},
-                                                            allowed=allowed, coordinator=coordinator)
+            connected = {member["name"]: member for member in specialists}
+            if targets:
+                deadline = now + max(self.team.request_timeout(n, connected) for n in targets)
+            elif state == "pending":
+                deadline = now + self.team.request_timeout(bot, connected, allowed=allowed, coordinator=coordinator)
             turn = db.execute("""INSERT INTO turns(token,body,bot,parent,created,status,room_id,fact,evidence,delivery_kind,deadline)
                                  VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                               (token, body, bot, parent, int(now), state,
                                room_id, fact, json.dumps(evidence, ensure_ascii=False), kind, deadline)).lastrowid
-            knowledge.ingest(db, room_id, turn, "body", body)
+            if targets:
+                db.executemany("INSERT INTO tasks VALUES (?,?,'','pending','')", [(turn, n) for n in targets])
+            else:
+                knowledge.ingest(db, room_id, turn, "body", body)
         if state in ("waiting_user", "waiting_agent"):
             return turn
         def execute():
             try:
-                if bot == FOLDER:
+                status = "done"
+                if targets:
+                    status, reply = self.compare(targets, body, project, room_id, turn, specialists)
+                elif bot == FOLDER:
                     reply = project_folders(project)
                 else:
                     context = json.dumps({"프로젝트": project["name"], "진행 중인 작업": project["focus"],
@@ -454,12 +512,12 @@ class Room:
                                          lambda *step: self.progress(turn, *step), allowed=allowed)
                     else:
                         reply = team.direct(bot, prompt, context, local_codex, folders)
-                status = "done"
             except (RuntimeError, ValueError, OSError) as error:
                 status = "error"
                 reply = str(error) if isinstance(error, RuntimeError) else "프로젝트 폴더를 읽을 수 없습니다."
-            self.finish(turn, room_id, status, reply)
-        if background and bot == "메인" and any(directory[n].get("timeout_seconds", 0) > DIRECT_TIMEOUT for n in allowed):
+            self.finish(turn, room_id, status, reply, capture=not targets)
+        if background and (targets or (bot == "메인" and any(
+                directory[n].get("timeout_seconds", 0) > DIRECT_TIMEOUT for n in allowed))):
             threading.Thread(target=execute, daemon=True).start()
         elif bot:
             execute()
@@ -470,8 +528,10 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
-    def respond(self, status, body, mime):
+    def respond(self, status, body, mime, etag=None):
         self.send_response(status)
+        if etag:
+            self.send_header("ETag", etag)
         self.send_header("Content-Type", mime if mime == "font/woff2" else mime + "; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "private, max-age=86400" if mime == "font/woff2" else "no-store")
@@ -481,8 +541,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def json(self, status, data):
-        self.respond(status, json.dumps(data, ensure_ascii=False).encode(), "application/json")
+    def json(self, status, data, etag=None):
+        self.respond(status, json.dumps(data, ensure_ascii=False).encode(), "application/json", etag)
 
     def local_host(self):
         port = self.server.server_port
@@ -523,12 +583,26 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/room":
             try:
                 room_id = int(parse_qs(url.query, keep_blank_values=True).get("room", ["1"])[0])
+                # Read the version before the snapshot. A concurrent commit then forces a refresh.
+                tag = self.server.room_tag(room_id) if isinstance(self.server, HubServer) else None
+                if tag and self.headers.get("If-None-Match") == tag:
+                    self.send_response(304)
+                    self.send_header("ETag", tag)
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    return
                 turns = room.history(room_id)
+                if any(turn["status"] in ("pending", "waiting_agent") for turn in turns):
+                    tag = None  # Deadline expiry needs a clock check even when the database hasn't changed.
                 with closing(room.connect()) as db:
                     project, channel = workspace.scope(db, room_id)
+                    needs_cli = room.team.needs_codex and not db.execute(
+                        "SELECT 1 FROM room_coordinators WHERE room=?", (room_id,)).fetchone()
                     return self.json(200, {"room": room_id, "project": project["name"], "name": channel["name"],
+                                           "mainNeedsCodex": needs_cli,
+                                           "compare": room.compare_options(channel, room.team.roster() + room.connections.bots(db)),
                                            "codex": bool(room.codex), "turns": turns,
-                                           "facts": knowledge.facts(db, room_id)})
+                                           "facts": knowledge.facts(db, room_id)}, tag)
             except ValueError:
                 return self.json(404, {"error": "대화방을 찾을 수 없습니다."})
         if path in ASSETS:
@@ -545,7 +619,7 @@ class Handler(BaseHTTPRequestHandler):
             actions = {"/api/connections/connect","/api/connections/bot","/api/connections/invite",
                        "/api/connections/disconnect","/api/connections/reply","/api/connections/main",
                        "/api/connections/tools","/api/connections/automatic","/api/connections/dots",
-                       "/api/connections/relay"}
+                       "/api/connections/relay", "/api/connections/models"}
             if not agent_api and self.path not in actions | {
                     "/api/messages", "/api/projects", "/api/rooms", "/api/direct", "/api/facts",
                     "/api/fact-suggestions"}:
@@ -581,6 +655,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(200, room.connections.connect(data, self.server.server_port))
             if self.path == "/api/connections/tools":
                 return self.json(200, room.connections.tools(data))
+            if self.path == "/api/connections/models":
+                return self.json(200, room.connections.models(data))
             if self.path == "/api/connections/disconnect":
                 return self.json(200, room.connections.close_connection(data))
             if self.path == "/api/messages":
@@ -628,13 +704,60 @@ class Handler(BaseHTTPRequestHandler):
             self.json(502, {"error": str(error)})
 
 
+class HubServer(ThreadingHTTPServer):
+    # A second Windows HTTPServer can otherwise claim the very same address.
+    allow_reuse_address = os.name != "nt"
+    allow_reuse_port = False
+
+    def __init__(self, *args, **kwargs):
+        self._lock = threading.Lock()
+        self._watch = None
+        self._instance = uuid4().hex
+        super().__init__(*args, **kwargs)
+
+    def room_tag(self, room_id):
+        # SQLite's data_version is comparable only on the same connection, which must never write.
+        with self._lock:
+            if not self._instance:
+                return None
+            if self._watch is None:
+                self._watch = sqlite3.connect(self.room.database, check_same_thread=False)
+            version = self._watch.execute("PRAGMA data_version").fetchone()[0]
+            return f'W/"{self._instance}-{room_id}-{version}-{int(bool(self.room.codex))}"'
+
+    def server_close(self):
+        with self._lock:
+            self._instance = None
+            if self._watch is not None:
+                self._watch.close()
+                self._watch = None
+        super().server_close()
+
+    def server_bind(self):
+        if os.name == "nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+def bind_hub(port=None):
+    try:
+        return HubServer(("127.0.0.1", DEFAULT_PORT if port is None else port), Handler)
+    except OSError as exc:
+        if port is not None or (exc.errno != errno.EADDRINUSE and getattr(exc, "winerror", None) not in (10013, 10048)):
+            raise
+        return HubServer(("127.0.0.1", 0), Handler)
+
+
 def main():
     parser = argparse.ArgumentParser(description="봇집 로컬 채팅방")
     parser.add_argument("--project", type=Path, default=Path.cwd())
     parser.add_argument("--data-dir", type=Path, help="대화 저장 폴더")
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--port", type=int, help="기본 8765, 0은 빈 포트 자동 선택")
+    parser.add_argument("--open", action=argparse.BooleanOptionalAction, default=False, help="기본 브라우저로 작업실 열기")
     parser.add_argument("--team-config", type=Path, help="전문 모델·서비스 봇·기기 연결 JSON")
     args = parser.parse_args()
+    if args.port is not None and not 0 <= args.port <= 65535:
+        parser.error("--port 값은 0부터 65535까지 지정하세요.")
     project = args.project.expanduser().resolve()
     if not project.is_dir():
         parser.error("프로젝트 폴더를 찾을 수 없습니다.")
@@ -642,15 +765,20 @@ def main():
     data = args.data_dir or Path.home() / ".botzip" / key
     data.mkdir(mode=0o700, parents=True, exist_ok=True)
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+        server = bind_hub(args.port)
     except OSError as error:
-        parser.exit(1, f"서버 시작 실패 ({error}). --port 옵션으로 다른 포트를 선택하세요.\n")
+        parser.exit(1, f"포트 {args.port if args.port is not None else DEFAULT_PORT}에서 시작하지 못했습니다. "
+                       f"--port 0으로 빈 포트를 선택하세요. ({error})\n")
     with server:
         try:
             server.room = Room(project, data / "room.sqlite3", args.team_config)
         except (OSError, ValueError) as error:
             parser.exit(1, f"설정을 확인하세요. {error}\n")
-        print(f"Botzip  http://127.0.0.1:{server.server_port}  [{project.name}]", flush=True)
+        url = f"http://127.0.0.1:{server.server_port}"
+        print(f"Botzip  {url}  [{project.name}]", flush=True)
+        if args.open:
+            import webbrowser
+            threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
         try:
             server.room.relay.restore()
             try:

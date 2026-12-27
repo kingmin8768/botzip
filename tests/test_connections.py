@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 from uuid import uuid4
 
 import bridge
+import connections
 from hub import Handler, Problem, Room
 import workspace
 
@@ -37,6 +38,89 @@ class ConnectionsTest(unittest.TestCase):
 
     def send(self, name, question):
         return self.room.send({"room":1,"token":str(uuid4()),"body":f"@{name} {question}"})
+
+    def test_local_models_only_uses_a_known_provider_without_credentials(self):
+        with patch("team._http", return_value={"data": [
+                {"id": "reader"}, None, {"id": "reader"}, {"id": 17},
+                {"id": "a\nb"}, {"id": "writer:1"}, {"id": ""}]}) as call:
+            for args in [{"provider": "https://example.org"}, {"provider": []},
+                         {"provider": "Ollama", "secret": "do-not-send"}, {"provider": "Ollama", "room": 99}]:
+                with self.assertRaises(ValueError):
+                    self.registry.models({"room": 1, **args})
+            call.assert_not_called()
+            self.assertEqual(self.registry.models({"room": 1, "provider": "Ollama"}),
+                             {"models": ["reader", "writer:1"]})
+            call.assert_called_once_with({"url": "http://127.0.0.1:11434/v1/models", "timeout_seconds": 5}, None)
+            call.return_value = {"data": {}}
+            with self.assertRaises(ValueError):
+                self.registry.models({"room": 1, "provider": "LM Studio"})
+
+    @unittest.skipUnless(os.getenv("BOTZIP_TEST_BROWSER") == "1", "opt-in Playwright Chromium test")
+    def test_choose_a_local_model_invite_and_receive_a_real_http_reply(self):
+        from playwright.sync_api import expect, sync_playwright
+
+        requests = []
+
+        class LocalServer(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def reply(self, payload):
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps(payload).encode())
+
+            def do_GET(self):
+                requests.append((self.path, self.headers.get("Authorization")))
+                self.reply({"data": [{"id": "reader"}, {"id": "writer"}]})
+
+            def do_POST(self):
+                payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                requests.append((self.path, payload["model"]))
+                message = json.loads(payload["messages"][-1]["content"])["instruction"]
+                match = re.search("BOTZIP-[a-f0-9]+", message)
+                content = match[0] if match else "받은 질문 · " + message
+                self.reply({"choices": [{"finish_reason": "stop", "message": {"content": content}}]})
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server, \
+                ThreadingHTTPServer(("127.0.0.1", 0), LocalServer) as local, \
+                patch.dict(connections.LOCAL_MODELS, {"Ollama": f"http://127.0.0.1:{local.server_port}/v1"}), \
+                sync_playwright() as pw:
+            server.room = self.room
+            for service in (local, server):
+                threading.Thread(target=service.serve_forever, daemon=True).start()
+            try:
+                browser = pw.chromium.launch()
+                page = browser.new_page(viewport={"width": 360, "height": 760})
+                page.set_default_timeout(5500)
+                page.goto(f"http://127.0.0.1:{server.server_port}/connect?room=1")
+                page.get_by_role("button", name="Ollama").click()
+                self.assertEqual(requests, [])
+                page.locator("#token").fill("test-value")
+                page.locator("#endpoint").fill("https://different.example/v1/chat/completions")
+                expect(page.locator("#token")).to_have_value("")
+                expect(page.locator("#list-models")).to_be_hidden()
+                page.locator("#back-methods").click()
+                page.get_by_role("button", name="Ollama").click()
+                page.locator("#list-models").click()
+                page.locator("#available-models").select_option("writer")
+                expect(page.locator("#model")).to_have_value("writer")
+                self.assertEqual(requests, [("/v1/models", None)])
+                page.locator("#connect").click()
+                expect(page.locator("#bot-name")).to_be_visible()
+                page.locator("#bot-name").fill("작가봇")
+                page.locator("#role").fill("글쓰기")
+                page.locator("#bot-form button[type=submit]").click()
+                expect(page.locator("#body")).to_have_value("@작가봇 ")
+                page.locator("#body").fill("@작가봇 안녕하세요")
+                page.locator("#send").click()
+                expect(page.locator(".reply")).to_contain_text("받은 질문 · 안녕하세요")
+                self.assertEqual(requests[1:], [("/v1/chat/completions", "writer")] * 2)
+                browser.close()
+            finally:
+                server.shutdown()
+                local.shutdown()
 
     def test_local_example_replies_to_the_instruction_only(self):
         from examples.word_count import WordCount
@@ -106,6 +190,12 @@ class ConnectionsTest(unittest.TestCase):
                     dots.configure(url, "")
             with self.assertRaises(ValueError):
                 dots.configure("https://bridge.example.org", "https://wrong.example.org/oauth")
+            install.assert_not_called()
+
+    def test_embedded_python_can_run_without_the_optional_venv_module(self):
+        with patch.dict("sys.modules", {"venv": None}), patch("dots_runtime.subprocess.run") as install:
+            with self.assertRaisesRegex(RuntimeError, "venv"):
+                self.room.dots._install()
             install.assert_not_called()
 
     @patch("credential_vault.save", new=lambda token: None)

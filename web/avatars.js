@@ -2,6 +2,7 @@
 
 window.BotzipUI = (() => {
   const codeBot = "코드봇";
+  const characters = new Map([["폴더봇", "folder"], [codeBot, "code"], ["할 일 정리", "todo"], ["링크 모음", "links"]]);
 
   function glyph(name, type = "icon") {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -24,7 +25,7 @@ window.BotzipUI = (() => {
         logo.src = "/botzip.svg";
         icon.append(logo);
       } else {
-        const mark = glyph(name === "폴더봇" ? "folder" : name === codeBot ? "code" : "bot", "character");
+        const mark = glyph(characters.get(name) || "bot", "character");
         mark.dataset.color = [...name].reduce((sum, letter) => sum + letter.codePointAt(0), 0) % 5;
         icon.append(mark);
       }

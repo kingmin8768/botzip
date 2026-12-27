@@ -13,6 +13,8 @@
   const privateConfigs = new Map();
   let connections = [], runners = [], selectedId = null, busy = false, revision = 0, timer;
   let mainId;
+  let localModels = {};
+  const exampleURL = "http://127.0.0.1:9090/ask";
   let activeMethod = "mcp", editingMethod = false;
   let servers = [], discovery = null, newTargetFor = null, presetLocalServer = "", presetTool = "";
   const methods = {
@@ -47,6 +49,7 @@
     $("picker").hidden = false;
     $("create-form").hidden = true;
     $("agent-methods").hidden = !!newTargetFor;
+    $("quick-start").hidden = !!newTargetFor;
     for (const button of document.querySelectorAll("[data-method]")) {
       button.disabled = !!newTargetFor && !targetKinds.includes(button.dataset.method);
     }
@@ -65,6 +68,7 @@
       presetLocalServer = "";
       presetTool = "";
       $("create-form").reset();
+      resetModels();
       drawServers(servers);
       if (!servers.some(s => s.installed)) $("mcp-source").value = "remote";
       resetDiscovery();
@@ -78,6 +82,60 @@
     $(["paired","manual"].includes(kind) ? "passive-methods" : "methods").append(button);
   }
   $("back-methods").onclick = showMethods;
+
+  function modelSource() {
+    return Object.keys(localModels).find(name => $("endpoint").value.trim() === localModels[name] + "/chat/completions");
+  }
+
+  function resetModels() {
+    $("preset-help").textContent = $("model-status").textContent = "";
+    $("model-options").hidden = true;
+    $("available-models").replaceChildren();
+    $("list-models").hidden = !modelSource();
+  }
+
+  for (const button of document.querySelectorAll("[data-preset]")) {
+    button.onclick = () => {
+      const name = button.dataset.preset;
+      const example = name === "글자봇";
+      document.querySelector(example ? "[data-method=http]" : "[data-method=openai]").click();
+      $("label").value = name;
+      const api = name === "OpenAI" ? "https://api.openai.com/v1" : localModels[name];
+      if (!example && !api) {
+        $("preset-help").textContent = "로컬 모델 설정을 불러올 수 없습니다. 봇집을 다시 시작하세요.";
+        return;
+      }
+      $("endpoint").value = example ? exampleURL : api + "/chat/completions";
+      resetModels();
+      $("method-title").textContent = name + " 연결";
+      if (example) {
+        $("preset-help").textContent = "Windows는 examples 폴더의 word_count.cmd를 여세요. macOS와 Linux는 새 터미널에서 python3 examples/word_count.py 를 실행하세요. 토큰은 비워 두세요.";
+      } else if (localModels[name]) {
+        $("preset-help").textContent = name + "의 로컬 서버를 켠 뒤 모델 목록을 불러오세요. 목록 조회에는 토큰을 보내지 않아요. 서버가 인증을 요구하면 모델 ID를 직접 입력하세요.";
+        $("model-timeout").value = "120";
+      } else {
+        $("preset-help").textContent = "Chat Completions를 지원하는 모델 ID와 API 키가 필요해요. 키는 아래 Bearer 토큰 칸에 입력하세요.";
+      }
+    };
+  }
+
+  $("endpoint").oninput = () => {
+    $("token").value = "";
+    $("method-title").textContent = methods[activeMethod][0] + " 연결";
+    resetModels();
+  };
+  $("list-models").onclick = () => run("model-status", "모델 목록을 확인하고 있어요…", async () => {
+    const provider = modelSource();
+    if (!provider) return;
+    $("model-options").hidden = true;
+    const {models} = await request("/models", {room, provider});
+    if (!models.length) throw Error(provider + "에 대화 모델을 준비한 뒤 다시 불러오세요.");
+    $("available-models").replaceChildren(new Option("모델 선택", ""), ...models.map(id => new Option(id, id)));
+    $("model-options").hidden = false;
+    $("model-status").textContent = models.length + "개를 찾았어요. 대화가 가능한 모델을 고르세요.";
+  });
+  $("available-models").onchange = () => { $("model").value = $("available-models").value; };
+  $("model").oninput = () => { $("available-models").value = $("model").value; };
 
   const agentPresets = {
     "피클": {
@@ -718,6 +776,7 @@
       const changed = $("workspace").disabled || mainId !== data.main_connection ||
         JSON.stringify(connections) !== JSON.stringify(data.connections);
       const firstLoad = mainId === undefined;
+      localModels = data.local_models || {};
       mainId = data.main_connection;
       connections = data.connections;
       if (firstLoad && new URLSearchParams(location.search).get("new") !== "1")
@@ -752,12 +811,18 @@
     ++revision;
     clearTimeout(timer);
     $("workspace").disabled = true;
+    $(target).classList.remove("failed");
     $(target).textContent = progress;
     try {
       await work();
       if ($(target).textContent === progress) $(target).textContent = "";
     } catch (err) {
       $(target).textContent = err instanceof TypeError ? "허브 연결을 확인하고 다시 시도하세요." : err.message;
+      if (target === "connection-feedback" && !$("create-form").hidden && $("endpoint").value === exampleURL) {
+        $(target).textContent += " 글자봇 예제 서버를 먼저 실행하고 창을 열어 두세요. Windows에서는 examples 폴더의 word_count.cmd를 여세요.";
+      }
+      $(target).classList.add("failed");
+      $(target).scrollIntoView({block:"nearest"});
     } finally {
       busy = false;
       $("workspace").disabled = false;
@@ -795,6 +860,15 @@
       $("connection-feedback").textContent = "새 연결을 저장했습니다. 모든 방에 적용하려면 ‘이 대상으로 지정’을 누르세요.";
     } else {
       select(result.id);
+      if (!payload.id && ["openai", "http"].includes(spec.kind)) {
+        $("bot-form").hidden = false;
+        $("add-bot").setAttribute("aria-expanded", "true");
+        if (spec.url === exampleURL) {
+          $("bot-name").value = "글자봇";
+          $("role").value = "입력한 문장의 글자 수와 어절 수를 확인합니다.";
+        }
+        $("bot-form").scrollIntoView({block:"nearest"});
+      }
     }
     if (payload.id) await refreshList();
   }

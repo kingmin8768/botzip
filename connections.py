@@ -24,6 +24,7 @@ import workspace
 
 
 WINDOWS_STORAGE = os.name == "nt"
+LOCAL_MODELS = {"Ollama": "http://127.0.0.1:11434/v1", "LM Studio": "http://127.0.0.1:1234/v1"}
 
 
 def install(db):
@@ -223,7 +224,7 @@ class Connections:
                          "bots": bots.get(row["id"], [])})
         coordinator = db.execute("SELECT connection_id FROM room_coordinators WHERE room=?", (room_id,)).fetchone()
         return {"room": room_id, "room_name": channel["name"], "connections": rows,
-                "main_connection": coordinator[0] if coordinator else None,
+                "main_connection": coordinator[0] if coordinator else None, "local_models": LOCAL_MODELS,
                 "codex": codex, "runners": subscription.runners(self.data_dir),
                 "mcp_servers": outbound_mcp.local_servers(self.data_dir),
                 "ssh_aliases": device_setup.ssh_aliases(),
@@ -261,6 +262,22 @@ class Connections:
                     raise ValueError("이 봇의 자동 실행 연결이 변경되었습니다.")
             key = self.key(row)
         return self.invoke(spec, question, context, project, key)
+
+    def models(self, data):
+        provider = data.get("provider")
+        if data.keys() != {"room", "provider"} or not isinstance(provider, str) or provider not in LOCAL_MODELS:
+            raise ValueError("이 PC에서 사용할 모델 서버를 선택하세요.")
+        with closing(self.db()) as db:
+            workspace.scope(db, data["room"])
+        result = team._http({"url": LOCAL_MODELS[provider] + "/models", "timeout_seconds": 5}, None)
+        if not isinstance(result.get("data"), list):
+            raise ValueError("모델 목록 형식을 확인할 수 없습니다. 모델 ID를 직접 입력하세요.")
+        names = {}
+        for item in result["data"]:
+            name = item.get("id") if isinstance(item, dict) else None
+            if isinstance(name, str) and name.isprintable() and 0 < len(name.strip()) <= 200:
+                names[name.strip()] = None
+        return {"models": list(names)}
 
     def tools(self, data):
         with closing(self.db()) as db:
