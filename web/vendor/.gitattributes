@@ -1,0 +1,5 @@
+# Preserve the exact bytes of the verified npm files on every platform.
+cytoscape.min.js -text
+LICENSE -text
+Pretendard-LICENSE.txt -text -whitespace
+*.woff2 binary

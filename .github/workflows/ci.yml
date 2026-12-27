@@ -1,0 +1,48 @@
+name: Botzip checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }} · Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python: "3.10"}
+          - {os: windows-latest, python: "3.12"}
+          - {os: macos-latest, python: "3.13"}
+          # Playwright 1.60 ships Chromium for Ubuntu 24.04.
+          - {os: ubuntu-24.04, python: "3.14", browser: true}
+    env:
+      PYTHONUTF8: "1"
+      NO_PROXY: localhost,127.0.0.1
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Check browser scripts and install Chromium
+        if: matrix.browser
+        run: |
+          for script in web/*.js; do node --check "$script"; done
+          python -m pip install playwright==1.60.0
+          python -m playwright install --with-deps --only-shell chromium
+      - name: Run tests
+        env:
+          BOTZIP_TEST_BROWSER: ${{ matrix.browser && '1' || '0' }}
+        run: python -m unittest discover -s tests -t . -v

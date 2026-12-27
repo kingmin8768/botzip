@@ -1,0 +1,32 @@
+{
+  "coordinator": {
+    "kind": "codex"
+  },
+  "specialists": [
+    {
+      "name": "분석봇",
+      "role": "방 자료를 분석하고 판단 근거를 정리합니다.",
+      "kind": "openai",
+      "url": "http://127.0.0.1:11434/v1/chat/completions",
+      "model": "qwen2.5:7b",
+      "timeout_seconds": 60
+    },
+    {
+      "name": "조회봇",
+      "role": "기존 서비스 봇에 업무 현황을 조회합니다.",
+      "kind": "http",
+      "url": "http://127.0.0.1:9090/ask",
+      "api_key_env": "BOTZIP_GATEWAY_TOKEN",
+      "timeout_seconds": 20
+    },
+    {
+      "name": "맥폴더봇",
+      "role": "내 Mac의 work 프로젝트에서 폴더 목록을 확인합니다.",
+      "kind": "device",
+      "host": "my-mac",
+      "project": "work",
+      "action": "folders",
+      "platform": "macos"
+    }
+  ]
+}

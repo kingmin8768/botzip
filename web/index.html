@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/botzip.svg">
+  <title>봇집 · 채팅</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/graph.css">
+  <script defer src="/avatars.js"></script>
+  <script defer src="/vendor/cytoscape.min.js"></script>
+  <script defer src="/graph.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body data-view="list">
+  <aside id="sidebar" class="sidebar">
+    <div class="brand-row">
+      <a class="brand" href="/" aria-label="봇집 홈"><img src="/botzip.svg" alt="" width="34" height="34">봇집</a>
+      <button type="button" id="new-project"><svg aria-hidden="true" class="icon"><use href="/icons.svg#plus"></use></svg>새 프로젝트</button>
+    </div>
+    <div class="inbox-tools">
+      <div class="project-picker">
+        <label for="projects"><svg aria-hidden="true" class="icon"><use href="/icons.svg#stack"></use></svg><span class="sr">프로젝트 선택</span></label>
+        <select id="projects" disabled></select>
+        <button type="button" id="edit-project" aria-label="프로젝트 설정" title="프로젝트 설정" disabled><svg aria-hidden="true" class="icon"><use href="/icons.svg#tune"></use></svg></button>
+      </div>
+      <label class="chat-search">
+        <svg aria-hidden="true" class="icon"><use href="/icons.svg#search"></use></svg><span class="sr">대화 검색</span>
+        <input id="chat-search" type="search" placeholder="방 또는 봇 검색" autocomplete="off">
+        <kbd aria-hidden="true">Ctrl K</kbd>
+      </label>
+    </div>
+    <p id="list-status" class="list-status" role="status" hidden></p>
+    <nav id="navigation" aria-label="채팅 목록">
+      <section class="chat-section" aria-labelledby="group-heading">
+        <div class="list-heading"><h3 id="group-heading">단체방</h3><button type="button" id="new-room" disabled><svg aria-hidden="true" class="icon"><use href="/icons.svg#plus"></use></svg>새 방</button></div>
+        <div id="group-rooms" class="conversation-list"></div>
+      </section>
+      <section class="chat-section" aria-labelledby="direct-heading">
+        <div class="list-heading"><h3 id="direct-heading">개인톡</h3></div>
+        <div id="direct-rooms" class="conversation-list"></div>
+      </section>
+    </nav>
+    <a class="connection-link" data-connect href="/connect?room=1"><svg aria-hidden="true" class="icon"><use href="/icons.svg#plug"></use></svg>연결 관리<svg aria-hidden="true" class="icon"><use href="/icons.svg#arrow"></use></svg></a>
+  </aside>
+  <main>
+    <header class="room-header">
+      <a id="chat-list-link" class="list-back" href="/" aria-label="채팅 목록" title="채팅 목록"><svg aria-hidden="true" class="icon"><use href="/icons.svg#back"></use></svg></a>
+      <button id="toggle-panel" type="button" aria-label="채팅 목록 접기" title="채팅 목록 접기" aria-expanded="true" aria-controls="sidebar"><svg aria-hidden="true" class="icon"><use href="/icons.svg#panel"></use></svg></button>
+      <span id="room-avatar" aria-hidden="true"></span>
+      <div class="room-title">
+        <h1 id="room-name">대화방</h1>
+        <span id="project-name">작업실</span>
+      </div>
+      <nav class="views" aria-label="대화방 보기">
+        <a id="chat-link" href="?" aria-current="page"><svg aria-hidden="true" class="icon"><use href="/icons.svg#chat"></use></svg>대화</a>
+        <a id="graph-link" href="?tab=graph"><svg aria-hidden="true" class="icon"><use href="/icons.svg#graph"></use></svg>지식 그래프</a>
+        <a data-connect href="/connect?room=1"><svg aria-hidden="true" class="icon"><use href="/icons.svg#plug"></use></svg>연결</a>
+      </nav>
+      <button class="secondary" aria-label="대화방 설정" title="대화방 설정" type="button" id="edit-room" disabled><svg aria-hidden="true" class="icon"><use href="/icons.svg#tune"></use></svg></button>
+    </header>
+    <p id="connection" class="connection" role="status" hidden></p>
+    <div id="chat">
+      <div class="scroll" id="scroll">
+        <section id="welcome" hidden>
+          <div id="welcome-bot" aria-hidden="true"></div>
+          <h2 id="welcome-title">어떤 일을 함께할까요?</h2>
+          <p id="welcome-focus">봇에게 요청하거나 이 방에 메모를 남겨 보세요.</p>
+          <div class="starters">
+            <button type="button" data-start="폴더봇"><strong>프로젝트 폴더 살펴보기</strong><span>로그인 없이</span><svg aria-hidden="true" class="icon"><use href="/icons.svg#arrow"></use></svg></button>
+            <button type="button" data-start="메인"><strong>팀원에게 일 나눠 맡기기</strong><span>@메인</span><svg aria-hidden="true" class="icon"><use href="/icons.svg#arrow"></use></svg></button>
+            <button type="button" data-start="코드봇"><strong>프로젝트 구조 물어보기</strong><span>@코드봇</span><svg aria-hidden="true" class="icon"><use href="/icons.svg#arrow"></use></svg></button>
+          </div>
+        </section>
+        <section id="messages" aria-label="대화 기록"></section>
+      </div>
+      <div class="compose-wrap">
+        <form id="composer">
+          <div id="forward" hidden><span id="forward-label"></span><button type="button" id="cancel">첨부 해제</button></div>
+          <p id="codex-note" hidden></p>
+          <label for="body" class="sr">메시지</label>
+          <textarea id="body" rows="2" maxlength="4000" aria-describedby="codex-note" placeholder="메모를 쓰거나 @이름으로 팀원을 불러 보세요"></textarea>
+          <div class="compose-actions"><div class="mentions" id="mentions">
+            <button type="button" class="main-mention" data-mention="메인">@메인</button>
+            <button type="button" id="pick-team" aria-haspopup="dialog"><svg aria-hidden="true" class="icon"><use href="/icons.svg#team"></use></svg>팀원 선택</button>
+          </div><button type="submit" id="send" aria-label="메시지 보내기" title="메시지 보내기" disabled><svg aria-hidden="true" class="icon"><use href="/icons.svg#send"></use></svg></button></div>
+        </form>
+        <div class="foot"><span role="status" id="feedback"></span><span>Enter 전송　 Shift + Enter 줄바꿈</span></div>
+      </div>
+    </div>
+    <section id="knowledge" aria-label="지식 그래프" hidden></section>
+  </main>
+  <dialog id="team-dialog" aria-labelledby="team-heading">
+    <div class="dialog-head"><h2 id="team-heading">팀원 부르기</h2><button type="button" data-close aria-label="팀원 목록 닫기">닫기</button></div>
+    <p class="hint">이름을 선택하면 이 대화방에서 바로 요청할 수 있어요.</p>
+    <div id="team"></div>
+    <a class="team-connect" data-connect href="/connect?room=1">연결 관리 · 봇 만들기 ↗</a>
+  </dialog>
+  <dialog id="settings" aria-labelledby="settings-title">
+    <form id="settings-form">
+      <div class="dialog-head"><h2 id="settings-title">프로젝트 설정</h2><button type="button" data-close>닫기</button></div>
+      <label for="setting-name">이름</label><input id="setting-name" maxlength="80" required>
+      <label for="setting-focus">작업 목표 <small>선택</small></label><textarea id="setting-focus" rows="2" maxlength="1500"></textarea>
+      <fieldset id="room-fields" hidden>
+        <legend>초대할 팀원</legend>
+        <p class="hint">초대한 팀원은 @이름으로 부르세요. @메인은 자동 작업을 수행할 수 있는 팀원에게 일을 분담합니다.</p>
+        <div id="member-options"></div>
+      </fieldset>
+      <p id="default-members" class="hint" hidden>기본 대화방에는 폴더봇과 코드봇이 참여합니다.</p>
+      <div id="project-fields">
+        <label for="primary">우선 신뢰 경로</label>
+        <p class="hint" id="primary-help">에이전트가 읽기 전용으로 작업을 시작할 폴더입니다.</p>
+        <input id="primary" aria-describedby="primary-help" placeholder="예: D:\projects\봇집">
+        <label for="trusted">추가 신뢰 경로 <small>한 줄에 하나</small></label>
+        <p class="hint" id="trusted-help">이 폴더들은 작업에 필요한 추가 맥락으로 사용할 수 있습니다.</p>
+        <textarea id="trusted" rows="2" aria-describedby="trusted-help"></textarea>
+        <label for="reference">참조 경로 <small>한 줄에 하나</small></label>
+        <p class="hint" id="reference-help">폴더 목록 조회에만 사용합니다. 파일 내용은 읽지 않습니다.</p>
+        <textarea id="reference" rows="2" aria-describedby="reference-help"></textarea>
+      </div>
+      <p class="error" id="settings-error" role="alert"></p>
+      <button class="save" type="submit">저장</button>
+    </form>
+  </dialog>
+</body>
+</html>

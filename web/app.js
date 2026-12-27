@@ -1,0 +1,811 @@
+"use strict";
+
+(() => {
+  const $ = id => document.getElementById(id);
+  const input = $("body"), form = $("composer"), feedback = $("feedback");
+  const {avatar, glyph, codeBot} = window.BotzipUI;
+  const builtins = ["폴더봇", codeBot];
+  const main = "메인";
+  const examples = {
+    "메인": "이 방의 작업 목표를 보고 팀원들에게 일을 분담한 뒤 결과를 정리해 줘.",
+    "폴더봇": "최상위 폴더 목록을 보여줘.",
+    [codeBot]: "현재 프로젝트의 바로 아래 폴더를 확인하고 구조를 짧게 설명해 줘."
+  };
+  const statusLabels = {pending:"대기 중", running:"진행 중", done:"완료", error:"오류", skipped:"건너뜀"};
+  const search = new URLSearchParams(location.search);
+  let returnMention = search.get("mention");
+  let roomId = search.has("room") ? Number(search.get("room")) : null;
+  const requestedProject = Number(search.get("project"));
+  let graphView = search.get("tab") === "graph";
+  let workspace, project, channel, room, editing, saving = false;
+  let parentId = null, factId = null, busy = false, retry = null;
+  let revision = 0, workspaceRevision = 0, turnsKey, factsKey, chatDirty = true, graphDirty = true;
+  let workspaceDue = 0;
+  const turnKeys = new Map();
+
+  function element(tag, text, className) {
+    const el = document.createElement(tag);
+    if (text !== undefined) el.textContent = text;
+    if (className) el.className = className;
+    return el;
+  }
+
+  function button(label, click, className) {
+    const el = element("button", label, className);
+    el.type = "button";
+    el.onclick = click;
+    return el;
+  }
+
+  function roomURL(id, graph = graphView, turn = null) {
+    const url = new URL("/", location.origin);
+    if (id != null) url.searchParams.set("room", id);
+    if (graph) url.searchParams.set("tab", "graph");
+    if (turn != null) url.hash = "turn-" + turn;
+    return url.pathname + url.search + url.hash;
+  }
+
+  async function api(url, payload) {
+    const res = await fetch(url, payload === undefined ? {} : {
+      method:"POST", headers:{"Content-Type":"application/json","X-Botzip":"1"},
+      body:JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({}));
+      throw Error(error.error || "요청을 처리하지 못했습니다. (" + res.status + ")");
+    }
+    return res.json();
+  }
+
+  function connection(message = "") {
+    if ($("connection").textContent !== message) $("connection").textContent = message;
+    if ($("connection").hidden !== !message) $("connection").hidden = !message;
+  }
+
+  function invited() {
+    return channel?.members ?? builtins;
+  }
+
+  function available(name) {
+    return (name === main && !channel?.direct) || (invited().includes(name) &&
+      (builtins.includes(name) || workspace?.team.some(member => member.name === name)));
+  }
+
+  function automatic(name) {
+    const member = workspace?.team.find(m => m.name === name);
+    return available(name) && member?.kind !== "manual" &&
+      (member?.kind !== "paired" || member.relay_projects?.includes(project?.id));
+  }
+
+  function acceptsFact(name) {
+    if (name === main) return invited().some(automatic);
+    if (!available(name)) return false;
+    if (name === codeBot) return true;
+    const member = workspace.team.find(m => m.name === name);
+    if (member?.kind === "device") return member.action === "codex";
+    return ["http", "openai", "codex", "subscription", "mcp", "paired"].includes(member?.kind);
+  }
+
+  function listURL(id) {
+    return id == null ? "/" : "/?project=" + encodeURIComponent(id);
+  }
+
+  function chatRow({record, name, members, subtitle, group = false}) {
+    const row = record ? element("a", undefined, "chat-row") :
+      button(undefined, () => openDirect(name, row), "chat-row");
+    row.dataset.thread = record ? "room-" + record.id : "bot-" + name;
+    if (record) {
+      row.href = roomURL(record.id, false);
+      if (record.id === roomId) {
+        row.setAttribute("aria-current", "page");
+      }
+    }
+    const details = element("span", undefined, "row-details");
+    const heading = element("span", undefined, "row-heading");
+    heading.append(element("strong", name));
+    const preview = record?.preview;
+    if (preview) {
+      const date = new Date(preview.created * 1000);
+      const now = new Date();
+      const format = date.toDateString() === now.toDateString() ?
+        {hour:"numeric", minute:"2-digit"} : {month:"numeric", day:"numeric"};
+      if (date.getFullYear() !== now.getFullYear()) format.year = "numeric";
+      const time = element("time", date.toLocaleString("ko-KR", format));
+      time.dateTime = date.toISOString();
+      heading.append(time);
+    }
+    details.append(heading, element("span", preview ?
+      (preview.author ? preview.author + ": " : "") + preview.text : subtitle, "row-preview"));
+    row.append(avatar(members, group), details);
+    return row;
+  }
+
+  async function openDirect(name, row) {
+    row.disabled = true;
+    $("list-status").hidden = true;
+    try {
+      const result = await api("/api/direct", {project:project.id, name});
+      location.assign(roomURL(result.id, false));
+    } catch (err) {
+      listStatus(err.message);
+      row.disabled = false;
+      row.focus();
+    }
+  }
+
+  function listStatus(message = "") {
+    $("list-status").textContent = message;
+    $("list-status").hidden = !message;
+  }
+
+  function renderChatList() {
+    const query = $("chat-search").value.trim().normalize("NFC").toLocaleLowerCase("ko-KR");
+    const matches = (...terms) => terms.join(" ").toLocaleLowerCase("ko-KR").includes(query);
+    const latest = item => item?.preview?.created ?? -1;
+    const rooms = project?.rooms ?? [];
+    const active = document.activeElement?.dataset.thread;
+    const groups = rooms.filter(r => !r.direct && matches(r.name, ...r.members))
+      .sort((a, b) => latest(b) - latest(a))
+      .map(r => chatRow({record:r, name:r.name, members:r.members, group:true,
+        subtitle:r.members.length ? r.members.join(", ") : "참여 봇 없음"}));
+    const directByBot = new Map(rooms.filter(r => r.direct).map(r => [r.direct, r]));
+    const bots = new Map((workspace?.team ?? []).filter(m => m.name !== main).map(m => [m.name, m.role]));
+    for (const name of directByBot.keys()) if (!bots.has(name)) bots.set(name, "연결 확인 필요");
+    const direct = [...bots].filter(([name, role]) => matches(name, role))
+      .sort(([a], [b]) => latest(directByBot.get(b)) - latest(directByBot.get(a)))
+      .map(([name, role]) => chatRow({record:directByBot.get(name), name, members:[name], subtitle:role}));
+    $("group-rooms").replaceChildren(...(groups.length ? groups :
+      [element("p", query ? "검색 결과 없음" : "단체방이 없습니다.", "list-empty")]));
+    $("direct-rooms").replaceChildren(...(direct.length ? direct :
+      [element("p", query ? "검색 결과 없음" : "연결 관리에서 봇을 추가하세요.", "list-empty")]));
+    if (active) {
+      [...groups, ...direct].find(row => row.dataset.thread === active)?.focus({preventScroll:true});
+    }
+  }
+
+  if (navigator.platform.includes("Mac")) document.querySelector(".chat-search kbd").textContent = "⌘ K";
+  $("chat-search").oninput = renderChatList;
+  const togglePanel = $("toggle-panel");
+  togglePanel.onclick = () => {
+    const closed = document.body.classList.toggle("collapsed");
+    togglePanel.setAttribute("aria-expanded", String(!closed));
+    togglePanel.title = closed ? "채팅 목록 펼치기" : "채팅 목록 접기";
+    togglePanel.setAttribute("aria-label", togglePanel.title);
+  };
+  document.addEventListener("keydown", event => {
+    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k" ||
+        event.isComposing || document.querySelector("dialog[open]")) return;
+    if (document.body.classList.contains("collapsed")) togglePanel.click();
+    if (!$("chat-search").getClientRects().length) return;
+    event.preventDefault();
+    $("chat-search").focus();
+    $("chat-search").select();
+  });
+  $("projects").onchange = event => location.assign(listURL(event.target.value));
+  $("new-room").onclick = () => openSettings("room", project);
+  $("edit-project").onclick = () => openSettings("project", project, project);
+
+  function renderWorkspace() {
+    const projects = workspace.projects;
+    project = projects.find(p => p.rooms.some(r => r.id === roomId)) ??
+      projects.find(p => p.id === requestedProject) ?? projects[0];
+    if (roomId === null) roomId = project?.rooms.find(r => !r.direct)?.id ?? null;
+    channel = project?.rooms.find(r => r.id === roomId);
+    $("projects").replaceChildren(...projects.map(p => new Option(p.name, p.id, false, p === project)));
+    $("projects").disabled = $("edit-project").disabled = $("new-room").disabled = !project;
+    $("chat-list-link").href = listURL(project?.id);
+    const direct = channel?.direct;
+    $("project-name").textContent = project ? project.name + (direct ? " · 개인톡" : " · 팀원 " + (channel?.members.length ?? 0) + "명") : "작업실";
+    $("room-name").textContent = channel?.name ?? "대화방 선택";
+    $("room-avatar").replaceChildren(avatar(channel?.members ?? [], !direct));
+    document.title = channel && document.body.dataset.view === "room" ? channel.name + " · 봇집" : "봇집 · 채팅";
+    if (!$("welcome-bot").firstChild) $("welcome-bot").append(avatar([direct || main]));
+    $("welcome-title").textContent = direct ? direct + "에게 첫 메시지 보내기" : "어떤 일을 함께할까요?";
+    $("welcome-focus").textContent = (direct && workspace.team.find(m => m.name === direct)?.role) ||
+      channel?.focus || project?.focus ||
+      "봇을 부르려면 @이름을 입력하세요. 그냥 보내면 이 방에 메모로 남아요.";
+    $("edit-room").disabled = !channel;
+    $("edit-room").hidden = Boolean(direct);
+    $("mentions").hidden = Boolean(direct);
+    form.dataset.direct = String(Boolean(direct));
+    input.placeholder = direct ? direct + "에게 메시지 보내기" : "메모를 쓰거나 @이름으로 팀원을 불러 보세요";
+    for (const el of document.querySelectorAll("[data-start]")) el.hidden = !available(el.dataset.start);
+    renderChatList();
+    if ($("team-dialog").open) renderTeam();
+    chatDirty = true;
+    syncView();
+    controls();
+  }
+
+  async function loadWorkspace() {
+    const request = ++workspaceRevision;
+    const data = await api("/api/workspace");
+    if (request !== workspaceRevision) return;
+    workspaceDue = Date.now() + 7500;
+    if ($("list-status").dataset.networkError) {
+      listStatus();
+      delete $("list-status").dataset.networkError;
+    }
+    if (JSON.stringify(data) === JSON.stringify(workspace)) return;
+    workspace = data;
+    renderWorkspace();
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (workspace && !document.hidden) loadWorkspace().catch(workspaceError);
+  });
+
+  function workspaceError() {
+    $("list-status").dataset.networkError = "true";
+    listStatus("채팅 목록을 불러올 수 없습니다. 다시 연결하는 중입니다.");
+  }
+
+  function renderTeam() {
+    const members = [{name:main, role:"초대한 팀원에게 일을 분담하고 결과를 정리합니다."}];
+    for (const name of invited()) {
+      if (name === main || !available(name) || (factId !== null && !acceptsFact(name))) continue;
+      const member = workspace.team.find(m => m.name === name);
+      members.push(member ?? {name, role:name === "폴더봇" ? "로컬 폴더 조회" : "Codex CLI"});
+    }
+    $("team").replaceChildren(...members.map(member => {
+      const el = button(undefined, () => {
+        $("team-dialog").close();
+        mention(member.name);
+      }, "team-member");
+      el.append(avatar([member.name]), element("strong", "@" + member.name), element("span", member.role));
+      if (member.kind === "paired") el.append(element("small",
+        automatic(member.name) ? "내장 워커 실행 중 · @메인 배정 가능" :
+          member.status === "paired" ? "수신함 연결됨 · @메인 배정 꺼짐" : "외부 앱 연결 대기"));
+      if (member.kind === "manual") el.append(element("small", "사용자 전달 · 직접 호출"));
+      if (member.kind === "mcp") el.append(element("small", "MCP 도구 자동 호출"));
+      if (member.name === codeBot) el.append(element("small", "", "cli-state"));
+      return el;
+    }));
+    cliState();
+  }
+
+  function cliState() {
+    const el = $("team").querySelector(".cli-state");
+    if (el && room) el.textContent = room.codex ? "Codex CLI 감지됨" : "CLI 설치 필요";
+  }
+
+  $("pick-team").onclick = () => {
+    renderTeam();
+    $("team-dialog").showModal();
+  };
+  for (const btn of document.querySelectorAll("[data-close]")) {
+    btn.onclick = () => btn.closest("dialog").close();
+  }
+
+  function openSettings(kind, owner, record) {
+    editing = {kind, owner, record};
+    const isProject = kind === "project";
+    $("settings-title").textContent = (isProject ? "프로젝트" : "대화방") + (record ? " 설정" : " 만들기");
+    $("setting-name").value = record?.name ?? "";
+    $("setting-focus").value = record?.focus ?? "";
+    $("project-fields").hidden = !isProject;
+    $("default-members").hidden = !isProject || !!record;
+    $("room-fields").hidden = isProject;
+    $("primary").required = isProject;
+    $("primary").value = isProject ? record?.primary ?? "" : "";
+    for (const key of ["trusted", "reference"]) $(key).value = (record?.[key] ?? []).join("\n");
+    if (!isProject) {
+      const selected = record?.members ?? builtins;
+      const names = new Set([...workspace.team.map(m => m.name), ...builtins, ...selected]);
+      names.delete(main);
+      $("member-options").replaceChildren(...Array.from(names, name => {
+        const label = element("label", undefined, "member-option");
+        const checkbox = element("input");
+        checkbox.type = "checkbox";
+        checkbox.value = name;
+        checkbox.checked = selected.includes(name);
+        const member = workspace.team.find(m => m.name === name);
+        const role = member?.role || (builtins.includes(name) ? "" : "현재 연결 설정 없음");
+        label.append(checkbox, element("span", "@" + name + (role ? " · " + role : "")));
+        return label;
+      }));
+    }
+    $("settings-error").textContent = "";
+    $("settings").showModal();
+    $("setting-name").focus();
+  }
+  $("new-project").onclick = () => openSettings("project");
+  $("edit-room").onclick = () => openSettings("room", project, channel);
+  $("settings").addEventListener("cancel", event => { if (saving) event.preventDefault(); });
+
+  $("settings-form").onsubmit = async event => {
+    event.preventDefault();
+    if (saving) return;
+    const {kind, owner, record} = editing;
+    const isProject = kind === "project";
+    const payload = {name:$("setting-name").value.trim(), focus:$("setting-focus").value.trim()};
+    if (record) payload.id = record.id;
+    if (isProject) {
+      payload.primary = $("primary").value.trim();
+      for (const key of ["trusted", "reference"]) {
+        payload[key] = $(key).value.split("\n").map(s => s.trim()).filter(Boolean);
+      }
+    } else {
+      payload.project = owner.id;
+      payload.members = Array.from($("member-options").querySelectorAll(":checked"), el => el.value);
+    }
+    saving = true;
+    $("settings-error").textContent = "";
+    const buttons = $("settings-form").querySelectorAll("button");
+    buttons.forEach(el => { el.disabled = true; });
+    try {
+      const result = await api(isProject ? "/api/projects" : "/api/rooms", payload);
+      $("settings").close();
+      const target = isProject ? (record && owner.id === project?.id ? roomId : result.room) : result.id;
+      if (target !== roomId) location.assign(roomURL(target));
+      else {
+        await loadWorkspace();
+        feedback.textContent = "설정을 저장했습니다.";
+      }
+    } catch (err) {
+      if ($("settings").open) $("settings-error").textContent = err.message;
+      else connection("설정을 저장했습니다. 목록을 다시 불러오려면 새로고침하세요.");
+    } finally {
+      saving = false;
+      buttons.forEach(el => { el.disabled = false; });
+    }
+  };
+
+  function factText(fact) {
+    return [fact.subject, fact.relation, fact.object].join(" · ");
+  }
+
+  function controls() {
+    const text = input.value.trimStart();
+    const direct = channel?.direct;
+    const name = direct || text.match(/^@(\S+)/)?.[1];
+    const invalid = name && !available(name);
+    const emptyTeam = name === main && !invited().some(automatic);
+    if (name !== codeBot || !available(name)) parentId = null;
+    if (!direct && !text.startsWith("@")) factId = null;
+    const cannotUsePin = factId !== null && !acceptsFact(name);
+    let notice = "";
+    if (invalid) notice = direct ? "연결 관리에서 이 봇의 연결을 확인하세요." :
+      "이 방에서 부를 수 없는 팀원입니다. 대화방 설정에서 초대 및 연결 상태를 확인하세요.";
+    else if (emptyTeam) notice = "배정 가능한 팀원이 없습니다. 연결 관리에서 외부 에이전트의 @메인 배정을 켜거나 자동 호출 봇을 초대하세요.";
+    else if (cannotUsePin) notice = "이 대상에게 지식을 전달할 수 없습니다. 팀원 선택에서 다른 대상을 고르거나 첨부를 해제하세요.";
+    else if (name === main) notice = "메인과 담당 봇에 요청, 프로젝트·방 정보, 폴더명과 관련 지식을 보냅니다. 담당 봇에 따라 최근 대화 최대 3건도 포함될 수 있습니다. 배정 가능 · " + invited().filter(automatic).join(", ");
+    else if (direct && !text) notice = "";
+    else if (name === codeBot) notice = "질문, 프로젝트·폴더 정보, 관련 지식과 첨부한 답변을 내 Codex 계정으로 보냅니다." + (direct ? " 이 개인톡의 최근 대화 최대 3건도 포함됩니다." : "");
+    else if (name === "폴더봇" || workspace?.team.some(m => m.name === name && m.kind === "folder")) notice = "@" + name + "이 이 PC에서 프로젝트의 폴더 목록을 조회합니다.";
+    else if (name) {
+      const member = workspace.team.find(m => m.name === name);
+      const route = {device:"기기로", http:"외부 서비스로", mcp:"MCP 도구로", openai:"모델로", codex:"Codex 계정으로", subscription:"로컬 CLI로"};
+      if (member?.kind === "manual") {
+        notice = "요청을 원래 대화에 복사하고 받은 답변을 이 방에 붙여 넣으세요.";
+      } else if (member?.kind === "paired") {
+        notice = "요청을 외부 앱 수신함에 보냅니다. 연결된 앱이나 워커가 답을 보내면 이 대화에 표시합니다.";
+      } else if (member?.kind === "device" && member.action !== "codex") {
+        notice = "@" + name + "에 연결된 기기로 작업 요청을 보냅니다. 폴더 조회는 등록된 프로젝트에서 실행하며, Codex 작업에는 질문과 관련 지식도 전달합니다.";
+      } else {
+        notice = "요청, 프로젝트·대화방 정보, 폴더 이름과 관련 지식을 @" + name + "에 연결된 " + (route[member?.kind] || "봇으로") + " 직접 보냅니다.";
+        if (direct || member?.status) notice += " 이 방에서 해당 봇과 나눈 최근 대화 최대 3건도 포함됩니다.";
+      }
+    }
+    const fact = factId === null ? null : room?.facts.find(f => f.id === factId);
+    $("forward").hidden = parentId === null && !fact;
+    $("forward-label").textContent = fact ? "지식 #" + fact.id + " · " + factText(fact) :
+      parentId === null ? "" : "답변 #" + parentId + " 전달";
+    $("codex-note").textContent = notice;
+    $("codex-note").hidden = !notice;
+    const locked = busy || !room || !channel;
+    $("send").disabled = locked || !text || Boolean(invalid) || emptyTeam || cannotUsePin;
+    input.readOnly = locked;
+    for (const el of document.querySelectorAll("[data-start], [data-mention], #pick-team, .handoff, #cancel")) {
+      el.disabled = locked;
+    }
+  }
+
+  function draft(name, message, parent = null, fact = null) {
+    if (busy || !room) return;
+    changeView(false);
+    parentId = parent;
+    factId = fact;
+    input.value = channel?.direct ? message : "@" + name + " " + message;
+    feedback.textContent = "";
+    controls();
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  }
+
+  function mention(name) {
+    const message = input.value.trimStart().replace(/^@\S+\s*/, "");
+    draft(name, message || (name === main ? examples[main] : ""), name === codeBot ? parentId : null, factId);
+  }
+  for (const btn of document.querySelectorAll("[data-start]")) {
+    btn.prepend(avatar([btn.dataset.start]));
+    btn.onclick = () => draft(btn.dataset.start, examples[btn.dataset.start]);
+  }
+  for (const btn of document.querySelectorAll("[data-mention]")) btn.onclick = () => mention(btn.dataset.mention);
+  $("cancel").onclick = () => {
+    parentId = factId = null;
+    controls();
+    input.focus();
+  };
+  input.addEventListener("input", controls);
+  input.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
+      event.preventDefault();
+      if (!$("send").disabled) form.requestSubmit();
+    }
+  });
+
+  function sourceId() {
+    return location.hash.match(/^#turn-(\d+)$/)?.[1];
+  }
+
+  function revealSource(id) {
+    const el = $("turn-" + id);
+    if (!el) {
+      if (room) feedback.textContent = "이 방에서 원본 메시지를 찾을 수 없습니다.";
+      return;
+    }
+    el.focus({preventScroll:true});
+    el.scrollIntoView({block:"start"});
+  }
+
+  function changeView(graph, turn = null) {
+    const url = roomURL(roomId, graph, turn);
+    if (url !== location.pathname + location.search + location.hash) history.pushState(null, "", url);
+    graphView = graph;
+    syncView();
+    if (turn != null) revealSource(turn);
+  }
+
+  function normalClick(event) {
+    return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
+  }
+
+  for (const id of ["chat-link", "graph-link"]) {
+    $(id).onclick = event => {
+      if (!normalClick(event)) return;
+      event.preventDefault();
+      changeView(id === "graph-link");
+    };
+  }
+  window.addEventListener("popstate", () => {
+    graphView = new URLSearchParams(location.search).get("tab") === "graph";
+    syncView();
+    if (!graphView && sourceId()) revealSource(sourceId());
+  });
+
+  function askFact(selected) {
+    if (busy || !room) {
+      changeView(false);
+      feedback.textContent = "메시지 전송이 끝난 뒤 다시 질문하세요.";
+      return;
+    }
+    const fact = room.facts.find(f => f.id === selected.id);
+    if (!fact) {
+      changeView(false);
+      feedback.textContent = "선택한 지식이 더 이상 이 방에 없습니다.";
+      return;
+    }
+    const target = [codeBot, ...invited(), main].find(acceptsFact);
+    if (!target) {
+      changeView(false);
+      feedback.textContent = "지식에 관해 질문하려면 대화방 설정에서 연결된 팀원을 먼저 초대하세요.";
+      (channel?.direct ? input : $("edit-room")).focus();
+      return;
+    }
+    const message = channel?.direct ? input.value.trimStart() : input.value.trimStart().replace(/^@\S+\s*/, "");
+    draft(target, message || "이 지식의 근거와 의미를 설명해 줘.", null, fact.id);
+  }
+
+  function syncView() {
+    const params = new URLSearchParams(location.search);
+    const view = params.has("room") || graphView || sourceId() ? "room" : "list";
+    if (document.body.dataset.view !== view) {
+      document.body.dataset.view = view;
+      if (workspace) renderChatList();
+    }
+    $("chat").hidden = graphView;
+    $("knowledge").hidden = !graphView;
+    const connectRoom = channel?.direct ? project.rooms.find(r => !r.direct)?.id : roomId;
+    for (const link of document.querySelectorAll("[data-connect]")) {
+      if (connectRoom != null) link.href = "/connect?room=" + encodeURIComponent(connectRoom);
+      else link.removeAttribute("href");
+    }
+    for (const [id, graph] of [["chat-link", false], ["graph-link", true]]) {
+      $(id).href = roomURL(roomId, graph);
+      if (graph === graphView) $(id).setAttribute("aria-current", "page");
+      else $(id).removeAttribute("aria-current");
+    }
+    if (!room) return;
+    if (!graphView && chatDirty) renderChat();
+    if (graphView && graphDirty) {
+      if (window.BotzipGraph) {
+        window.BotzipGraph.render($("knowledge"), {room:roomId, facts:room.facts, turns:room.turns,
+          onSource:id => changeView(false, id), onAsk:askFact, onChange:graphChanged});
+      } else {
+        $("knowledge").textContent = "지식 그래프를 불러올 수 없습니다. 페이지를 새로고침하세요.";
+      }
+      graphDirty = false;
+    }
+  }
+
+  function sourceLink(label, id) {
+    const link = element("a", label, "source-link");
+    link.href = roomURL(roomId, false, id);
+    link.onclick = event => {
+      if (normalClick(event)) { event.preventDefault(); changeView(false, id); }
+    };
+    return link;
+  }
+
+  function captureButton(turn, source) {
+    const btn = button(undefined, () => {
+      window.BotzipGraph.capture({room:roomId, turn, source, onChange:graphChanged});
+    }, "text-action");
+    btn.append(glyph("save"));
+    btn.title = "지식으로 저장";
+    btn.setAttribute("aria-label", (source === "body" ? "메시지" : "답변") + " #" + turn.id + " 지식으로 저장");
+    return btn;
+  }
+
+  function copyButton(text) {
+    const btn = button(undefined, async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+        feedback.textContent = "답변을 복사했습니다.";
+      } catch {
+        feedback.textContent = "복사 권한이 없습니다. 답변을 선택해 직접 복사하세요.";
+      }
+    }, "text-action");
+    btn.title = "답변 복사";
+    btn.setAttribute("aria-label", btn.title);
+    btn.append(glyph("copy"));
+    return btn;
+  }
+
+  async function graphChanged() {
+    try {
+      await refreshRoom();
+    } catch {
+      connection("저장한 지식을 다시 불러오는 중입니다.");
+    }
+  }
+
+  function manualReply(turn, bubble) {
+    const panel = element("form", undefined, "manual-reply");
+    const service = turn.handoff.service || turn.bot;
+    panel.append(element("p", service + "의 원래 대화에 위 요청을 붙여 넣고, 받은 답변을 여기에 옮기세요."));
+    const actions = element("div", undefined, "reply-actions");
+    const message = element("span", "", "hint");
+    message.setAttribute("role", "status");
+    actions.append(button("요청 복사", async () => {
+      try {
+        await navigator.clipboard.writeText(turn.body);
+        message.textContent = "요청을 복사했습니다.";
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(bubble);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        message.textContent = "요청을 선택했습니다. 복사한 뒤 원래 대화에 붙여 넣으세요.";
+      }
+    }, "secondary"));
+    if (URL.canParse(turn.handoff.url)) {
+      const url = new URL(turn.handoff.url);
+      if (url.protocol === "https:" && !url.username && !url.password) {
+        const link = element("a", service + " 대화 열기 ↗", "source-link");
+        link.href = url.href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        actions.append(link);
+      }
+    }
+    const label = element("label", service + "에서 받은 답변");
+    const field = element("textarea");
+    field.id = "manual-reply-" + turn.id;
+    field.rows = 3;
+    field.maxLength = 16000;
+    field.required = true;
+    label.htmlFor = field.id;
+    const submit = element("button", "이 요청에 답변 저장", "secondary");
+    submit.type = "submit";
+    panel.append(actions, label, field, submit, message);
+    panel.onsubmit = async event => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      const reply = field.value.trim();
+      if (!reply) { field.focus(); return; }
+      submit.disabled = field.readOnly = true;
+      try {
+        await api("/api/connections/reply", {room:roomId, turn:turn.id, reply});
+        message.textContent = "답변을 저장했습니다. 대화 기록을 갱신합니다.";
+      } catch (err) {
+        message.textContent = err.message;
+        submit.disabled = field.readOnly = false;
+        return;
+      }
+      await refreshRoom().catch(() => connection("저장한 답변을 다시 불러오는 중입니다."));
+    };
+    return panel;
+  }
+
+  function renderTurn(turn, delegated) {
+    const box = element("article", undefined, "turn");
+    box.id = "turn-" + turn.id;
+    box.tabIndex = -1;
+    box.setAttribute("aria-label", "메시지 #" + turn.id);
+    const stamp = new Date(turn.created * 1000);
+    const time = element("time", stamp.toLocaleString("ko-KR", {month:"short", day:"numeric", hour:"2-digit", minute:"2-digit"}));
+    time.dateTime = stamp.toISOString();
+    const author = element("div", undefined, "author");
+    author.append(time, element("strong", delegated ? "@메인 · 작업 배정" : "나"));
+    const bubble = element("p", turn.body, "bubble");
+    box.append(author, bubble);
+    const actions = element("div", undefined, "user-actions");
+    if (turn.parent) actions.append(sourceLink((delegated ? "@메인 요청 #" : "원래 답변 #") + turn.parent + " 보기", turn.parent));
+    if (turn.body && window.BotzipGraph) author.prepend(captureButton(turn, "body"));
+    if (actions.childElementCount) box.append(actions);
+    if (!turn.bot) return box;
+
+    const isFolder = turn.bot === "폴더봇";
+    const reply = element("div", undefined, "reply");
+    const content = element("div");
+    content.append(element("strong", turn.bot));
+    if (turn.status === "waiting_user" && turn.handoff) {
+      content.append(manualReply(turn, bubble));
+    } else if (turn.status === "waiting_agent") {
+      content.append(element("p", "외부 앱의 응답을 기다리는 중입니다."));
+    } else {
+      if (turn.handoff && turn.handoff.kind !== "paired" && turn.status === "done") {
+        content.append(element("span", "사용자 전달", "step-status"));
+      }
+      content.append(element("p", turn.status === "pending" ? "답변을 작성하고 있습니다…" : turn.reply,
+        turn.status === "error" ? "error" : ""));
+    }
+    if (turn.tasks?.length) {
+      const steps = element("ol", undefined, "steps");
+      steps.setAttribute("aria-label", "팀 작업 단계");
+      for (const task of turn.tasks) {
+        const li = element("li");
+        li.append(element("b", task.agent), element("span", statusLabels[task.status] || task.status, "step-status"),
+          element("p", task.instruction));
+        if (task.result) li.append(element("p", task.result, "step-result"));
+        steps.append(li);
+      }
+      content.append(steps);
+    }
+    if (turn.evidence?.length) {
+      const list = element("ul", undefined, "citations");
+      for (const fact of turn.evidence) {
+        const item = element("li");
+        item.append(sourceLink("지식 #" + fact.id + " · " + factText(fact) + " · 원문 #" + fact.turn, fact.turn));
+        list.append(item);
+      }
+      content.append(element("strong", "참고한 지식"), list);
+    }
+    if (turn.status === "done" && turn.reply) {
+      const tools = element("div", undefined, "reply-actions");
+      tools.append(copyButton(turn.reply));
+      if (window.BotzipGraph) tools.append(captureButton(turn, "reply"));
+      if (isFolder && available(codeBot)) tools.append(button(codeBot + "에게 전달",
+        () => draft(codeBot, "이 폴더 목록을 바탕으로 프로젝트 구조를 설명해 줘.", turn.id), "handoff text-action"));
+      content.append(tools);
+    }
+    reply.append(avatar([turn.bot]), content);
+    box.append(reply);
+    return box;
+  }
+
+  function renderChat() {
+    const area = $("scroll"), messages = $("messages");
+    const atBottom = !messages.childElementCount || area.scrollHeight - area.scrollTop - area.clientHeight < 80;
+    const missingSource = sourceId() && !$("turn-" + sourceId());
+    const ids = new Set();
+    const mainTurns = new Set(room.turns.filter(turn => turn.bot === main).map(turn => turn.id));
+    for (const turn of room.turns) {
+      ids.add(turn.id);
+      const delegated = mainTurns.has(turn.parent);
+      const key = JSON.stringify([turn, available(codeBot), delegated]);
+      if (turnKeys.get(turn.id) === key) continue;
+      turnKeys.set(turn.id, key);
+      const old = $("turn-" + turn.id);
+      const next = renderTurn(turn, delegated);
+      if (old) {
+        const focused = old.contains(document.activeElement);
+        old.replaceWith(next);
+        if (focused) next.focus({preventScroll:true});
+      } else messages.append(next);
+    }
+    for (const id of turnKeys.keys()) {
+      if (!ids.has(id)) { $("turn-" + id)?.remove(); turnKeys.delete(id); }
+    }
+    $("welcome").hidden = room.turns.length > 0;
+    chatDirty = false;
+    if (missingSource) revealSource(sourceId());
+    else if (atBottom && !sourceId()) area.scrollTop = area.scrollHeight;
+    controls();
+  }
+
+  async function refreshRoom() {
+    if (!channel) return;
+    const request = ++revision;
+    const data = await api("/api/room?room=" + roomId);
+    if (request !== revision) return;
+    if (data.room !== roomId) throw Error("요청한 대화방의 응답을 확인할 수 없습니다.");
+    data.facts ??= [];
+    const nextTurns = JSON.stringify(data.turns), nextFacts = JSON.stringify(data.facts);
+    const cliChanged = room?.codex !== data.codex;
+    room = data;
+    if (returnMention !== null) {
+      const name = returnMention;
+      returnMention = null;
+      const url = new URL(location.href);
+      url.searchParams.delete("mention");
+      history.replaceState(null, "", url);
+      if (available(name)) draft(name, "");
+      else feedback.textContent = "이 방의 팀원 목록에서 초대 상태를 확인하세요.";
+    }
+    if (cliChanged) cliState();
+    connection();
+    if (turnsKey === nextTurns && factsKey === nextFacts) return;
+    chatDirty ||= turnsKey !== nextTurns;
+    graphDirty = true;
+    turnsKey = nextTurns;
+    factsKey = nextFacts;
+    if ((factId !== null && !room.facts.some(f => f.id === factId)) ||
+        (parentId !== null && !room.turns.some(t => t.id === parentId && t.status === "done" && t.reply))) {
+      parentId = factId = null;
+      feedback.textContent = "첨부한 자료가 사라져 해제했습니다. 전송할 내용을 확인하세요.";
+    }
+    syncView();
+    controls();
+  }
+
+  form.onsubmit = async event => {
+    event.preventDefault();
+    controls();
+    if ($("send").disabled) return;
+    const body = input.value.trim();
+    if (!retry || retry.body !== body || retry.parent !== parentId || (retry.fact ?? null) !== factId) {
+      retry = {body, room:roomId, parent:parentId, token:crypto.randomUUID()};
+      if (factId !== null) retry.fact = factId;
+    }
+    busy = true;
+    controls();
+    feedback.textContent = "보내는 중…";
+    try {
+      await api("/api/messages", retry);
+      retry = null;
+      input.value = "";
+      parentId = factId = null;
+      feedback.textContent = "대화가 저장되었습니다.";
+      await refreshRoom().catch(() => connection("저장한 대화를 다시 불러오는 중입니다."));
+      loadWorkspace().catch(workspaceError);
+    } catch (err) {
+      feedback.textContent = err instanceof TypeError ? "서버 연결을 확인한 뒤 다시 보내세요." : err.message;
+    } finally {
+      busy = false;
+      controls();
+      if (!graphView && !document.querySelector("dialog[open]") &&
+          (document.activeElement === document.body || form.contains(document.activeElement))) input.focus();
+    }
+  };
+
+  async function watch() {
+    try {
+      if (!workspace || (!document.hidden && Date.now() >= workspaceDue)) {
+        await loadWorkspace().catch(workspaceError);
+      }
+      if (channel) await refreshRoom();
+      else if (workspace) connection("대화방을 찾을 수 없습니다. 채팅 목록에서 대화방을 선택하세요.");
+    } catch (err) {
+      connection(err instanceof TypeError ? "로컬 서버에 연결할 수 없습니다." : err.message);
+    } finally {
+      setTimeout(watch, document.hidden ? 6000 : 1500);
+    }
+  }
+  syncView();
+  controls();
+  watch();
+})();
