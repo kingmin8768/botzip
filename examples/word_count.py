@@ -37,6 +37,8 @@ class WordCount(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    ThreadingHTTPServer.allow_reuse_address = False
+    ThreadingHTTPServer.allow_reuse_port = False
     with ThreadingHTTPServer(("127.0.0.1", 9090), WordCount) as server:
         print("Botzip HTTP bot · http://127.0.0.1:9090/ask", flush=True)
         try:

@@ -1,4 +1,5 @@
 import errno
+from pathlib import Path
 import tempfile
 import threading
 import unittest
@@ -22,6 +23,29 @@ class StartupTest(unittest.TestCase):
             with self.assertRaises(OSError):
                 hub.bind_hub()
             server.assert_called_once()
+
+    def test_implicit_launch_keeps_the_bridge_port_for_the_same_profile(self):
+        with tempfile.TemporaryDirectory() as folder, patch("hub.Room"), patch("builtins.print"), \
+                patch("sys.argv", ["hub.py", "--data-dir", folder]), patch("sys.stderr"):
+            seen = []
+            def record(server):
+                seen.append(server.server_port)
+            with patch.object(hub.HubServer, "serve_forever", record), hub.bind_hub(0) as busy, \
+                    patch.object(hub, "DEFAULT_PORT", busy.server_port):
+                hub.main()
+                self.assertNotEqual(seen[0], busy.server_port)
+                busy.server_close()
+                hub.main()
+                self.assertEqual(seen[1], seen[0])
+                with hub.bind_hub(seen[0]), self.assertRaises(SystemExit):
+                    hub.main()
+                with patch("sys.argv", ["hub.py", "--data-dir", folder, "--port", "0"]):
+                    hub.main()
+                hub.main()
+                self.assertEqual(seen[-1], seen[0])
+                (Path(folder) / "hub.port").write_text("99999")
+                with self.assertRaises(SystemExit):
+                    hub.main()
 
     def test_invalid_port_errors_before_opening_a_browser(self):
         with patch("sys.argv", ["hub.py", "--port", "65536"]), patch("sys.stderr"), \

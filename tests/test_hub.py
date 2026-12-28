@@ -66,6 +66,14 @@ class RoomTest(unittest.TestCase):
                     self.assertEqual(poll(initial), (304, initial, b""))
                     read.assert_not_called()
                 self.assertEqual(poll(initial, room=99)[0], 404)
+                # An unavailable vault changes eligibility without a SQLite write.
+                with patch("connections.WINDOWS_STORAGE", True), patch("connections._dpapi", side_effect=OSError):
+                    with self.assertRaises(ValueError):
+                        self.room.connections.key({"needs_secret": True, "secret": b"fixture"})
+                status, changed, _ = poll(initial)
+                self.assertEqual(status, 200)
+                self.assertNotIn("fixture", changed)
+                self.assertEqual(poll(changed)[0], 304)
                 self.post("새 자료 → 출처 → 회의록")
                 status, current, data = poll(initial)
                 self.assertEqual(status, 200)

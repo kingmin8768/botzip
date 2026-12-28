@@ -142,6 +142,7 @@ class Connections:
         self.data_dir = Path(data_dir)
         self.session_keys = {}
         self.unreadable = set()
+        self.revision = 0  # In-memory changes are invisible to SQLite's data_version.
 
     def key(self, row):
         if not row["needs_secret"]:
@@ -152,6 +153,7 @@ class Connections:
                         else credential_vault.load(row["secret"]))
             except (RuntimeError, ValueError, OSError):
                 self.unreadable.add(row["secret"])
+                self.revision += 1
                 raise ValueError("연결 화면에서 이 계정의 인증 키를 다시 입력하세요.") from None
         if row["id"] not in self.session_keys:
             raise ValueError("연결 화면에서 이 연결의 키를 다시 입력하세요.")
@@ -402,11 +404,14 @@ class Connections:
                 self.session_keys[conn_id] = token
             else:
                 self.session_keys.pop(conn_id, None)
+            self.revision += 1
         self.cleanup_retired()
         return result
 
     def retire(self, db, stored):
-        self.unreadable.discard(stored)
+        if stored in self.unreadable:
+            self.unreadable.discard(stored)
+            self.revision += 1
         if not WINDOWS_STORAGE and stored and stored.startswith(credential_vault.PREFIX):
             db.execute("INSERT OR IGNORE INTO retired_credentials VALUES(?)", (stored,))
 

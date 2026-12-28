@@ -1,5 +1,6 @@
 """A comparison is one explicit, repeat-safe message with independent results."""
 
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from http.server import ThreadingHTTPServer
 import json
@@ -214,6 +215,47 @@ class CompareTests(unittest.TestCase):
         self.assertEqual(turn["status"], "done")
         self.assertEqual([(t["agent"], t["status"], t["result"]) for t in turn["tasks"]],
                          [("첫봇", "error", "응답 실패"), ("두봇", "done", "둘째의 답")])
+
+    def test_same_bot_cannot_be_called_twice_by_overlapping_direct_and_group_requests(self):
+        direct = {"room": 1, "body": "@첫봇 확인", "token": str(uuid4())}
+        compare = self.message(["첫봇", "링크 모음"])
+        for first, second in ((direct, compare), (compare, direct)):
+            first = dict(first, token=str(uuid4()))
+            entered, release = threading.Event(), threading.Event()
+
+            def answer(*args):
+                entered.set()
+                release.wait(5)
+                return {"reply": "완료"}
+
+            with patch("team._http", side_effect=answer) as http, ThreadPoolExecutor(1) as pool:
+                job = pool.submit(self.room.send, first)
+                try:
+                    self.assertTrue(entered.wait(2))
+                    self.room.send(first)  # Retrying the same token is always safe.
+                    with self.assertRaises(Problem) as error:
+                        self.room.send(second)
+                    self.assertEqual(error.exception.status, 429)
+                finally:
+                    release.set()
+                self.assertEqual(job.result(), self.room.send(first))
+                http.assert_called_once()
+
+    def test_late_results_do_not_reopen_or_replace_a_timed_out_turn(self):
+        for read_first in (True, False):
+            turn = self.room.send(self.message(["할 일 정리", "링크 모음"]))
+            with closing(self.room.connect()) as db, db:
+                db.execute("UPDATE turns SET status='pending', deadline=0, reply='' WHERE id=?", (turn,))
+                db.execute("UPDATE tasks SET status='running', result='' WHERE turn=?", (turn,))
+            if read_first:
+                self.room.history()
+            self.room.progress(turn, "할 일 정리", "", "done", "늦은 답")
+            self.room.progress(turn, "두봇", "", "running", "")
+            self.room.finish(turn, 1, "done", "늦은 종합")
+            saved = self.room.history()[-1]
+            self.assertEqual(saved["status"], "error")
+            self.assertEqual([t["status"] for t in saved["tasks"]], ["error", "error"])
+            self.assertNotIn("늦은", str(saved))
 
     def test_token_binds_route_and_order(self):
         data = self.message(["글자 통계", "링크 모음"])

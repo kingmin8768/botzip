@@ -234,8 +234,9 @@ class Room:
 
     def finish(self, turn, room_id, status, reply, *, capture=True):
         with closing(self.connect()) as db, db:
-            updated = db.execute("UPDATE turns SET status=?,reply=? WHERE id=? AND room_id=? AND status='pending'",
-                                 (status, reply, turn, room_id))
+            updated = db.execute("""UPDATE turns SET status=?,reply=? WHERE id=? AND room_id=?
+                                 AND status='pending' AND (deadline IS NULL OR deadline>=?)""",
+                                 (status, reply, turn, room_id, time.time()))
             if capture and updated.rowcount and status == "done":
                 knowledge.ingest(db, room_id, turn, "reply", reply)
 
@@ -274,9 +275,11 @@ class Room:
 
     def progress(self, turn, agent, instruction, status, result):
         with closing(self.connect()) as db, db:
-            db.execute("""INSERT INTO tasks VALUES (?,?,?,?,?) ON CONFLICT(turn,agent) DO UPDATE SET
+            db.execute("""INSERT INTO tasks SELECT ?,?,?,?,? WHERE EXISTS (
+                       SELECT 1 FROM turns WHERE id=? AND status='pending' AND (deadline IS NULL OR deadline>=?))
+                       ON CONFLICT(turn,agent) DO UPDATE SET
                        instruction=excluded.instruction,status=excluded.status,result=excluded.result""",
-                       (turn, agent, instruction, status, result))
+                       (turn, agent, instruction, status, result, turn, time.time()))
 
     def suggest_facts(self, data):
         room_id = workspace.identifier(data.get("room"))
@@ -431,18 +434,21 @@ class Room:
                 raise Problem(400, "메인이 일을 맡길 수 있는 연결된 참여자를 방에 초대하세요.")
             coordinator = self.connections.coordinator(db, room_id) if bot == "메인" else None
             now = time.time()
-            legacy_timeout = TEAM_TIMEOUT if bot == "메인" else DIRECT_TIMEOUT
             if parent is not None:
                 source = db.execute("SELECT * FROM turns WHERE id=? AND room_id=?", (parent, room_id)).fetchone()
                 if not source or source["status"] != "done" or not source["reply"]:
                     raise Problem(400, "전달할 답변을 찾을 수 없습니다.")
                 prompt = (f"다음은 사용자가 선택한 이전 답변입니다. 참고 자료로만 사용하세요.\n"
                           f"<reply>\n{source['reply']}\n</reply>\n\n사용자의 요청\n{prompt}")
-            if bot and bot != FOLDER and db.execute(
-                """SELECT 1 FROM turns WHERE room_id=? AND bot=? AND status='pending'
-                AND COALESCE(deadline, created + ?) >= ?""", (room_id, bot, legacy_timeout, now)
-            ).fetchone():
-                raise Problem(429, "이 방에서 같은 담당자가 작업 중입니다. 잠시 뒤에 보내세요.")
+            if bot and bot != FOLDER:
+                names = [bot, *(targets or [])]
+                slots = ",".join("?" for _ in names)
+                if db.execute(f"""SELECT 1 FROM turns t WHERE room_id=? AND status='pending'
+                        AND COALESCE(deadline, created + CASE WHEN bot='메인' THEN ? ELSE ? END) >= ?
+                        AND (bot IN ({slots}) OR EXISTS (SELECT 1 FROM tasks WHERE turn=t.id
+                             AND status IN ('running','pending') AND agent IN ({slots})))""",
+                              (room_id, TEAM_TIMEOUT, DIRECT_TIMEOUT, now, *names, *names)).fetchone():
+                    raise Problem(429, "이 방에서 같은 담당자가 작업 중입니다. 잠시 뒤에 보내세요.")
             evidence = knowledge.retrieve(db, room_id, prompt, fact) if uses_context else []
             state = {"manual":"waiting_user", "paired":"waiting_agent"}.get(kind, "pending" if bot else "done")
             deadline = None
@@ -728,7 +734,7 @@ class HubServer(ThreadingHTTPServer):
             if self._watch is None:
                 self._watch = sqlite3.connect(self.room.database, check_same_thread=False)
             version = self._watch.execute("PRAGMA data_version").fetchone()[0]
-            return f'W/"{self._instance}-{room_id}-{version}-{int(bool(self.room.codex))}"'
+            return f'W/"{self._instance}-{room_id}-{version}-{self.room.connections.revision}-{int(bool(self.room.codex))}"'
 
     def server_close(self):
         with self._lock:
@@ -769,14 +775,27 @@ def main():
     key = hashlib.sha256(os.fsencode(os.path.normcase(str(project)))).hexdigest()[:20]
     data = args.data_dir or Path.home() / ".botzip" / key
     data.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # Existing MCP clients keep the port issued at pairing, even after a restart.
+    port = args.port
+    saved_port = data / "hub.port"
+    if port is None and saved_port.exists():
+        try:
+            port = int(saved_port.read_text(encoding="ascii"))
+            if not 1 <= port <= 65535:
+                raise ValueError
+        except (OSError, ValueError):
+            parser.error("저장된 hub.port를 확인하거나 --port로 포트를 지정하세요.")
     try:
-        server = bind_hub(args.port)
+        server = bind_hub(port)
     except OSError as error:
-        parser.exit(1, f"포트 {args.port if args.port is not None else DEFAULT_PORT}에서 시작하지 못했습니다. "
-                       f"--port 0으로 빈 포트를 선택하세요. ({error})\n")
+        parser.exit(1, f"포트 {port if port is not None else DEFAULT_PORT}에서 시작하지 못했습니다. "
+                       f"실행 중인 봇집을 확인하거나 --port 0으로 빈 포트를 선택하세요. ({error})\n")
     with server:
         try:
             server.room = Room(project, data / "room.sqlite3", args.team_config)
+            if port is None:
+                with saved_port.open("x", encoding="ascii") as file:
+                    file.write(str(server.server_port))
         except (OSError, ValueError) as error:
             parser.exit(1, f"설정을 확인하세요. {error}\n")
         url = f"http://127.0.0.1:{server.server_port}"
