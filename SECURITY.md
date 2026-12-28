@@ -13,6 +13,8 @@ Botzip is for one user on a trusted computer. Keep the hub on loopback. Do not p
 | Action | Information involved |
 | --- | --- |
 | Group note or built-in folder listing | Saved locally. Forwarding a result, using it as evidence or asking a model for suggestions can send it to the selected tool. |
+| Ask together | The current message goes to 2–4 selected recipients when you send. Botzip leaves out previous exchanges and attached evidence. Built-in text tools run locally. A selected CLI can read files or contact its provider. The Markdown download includes the message and replies. |
+| Local model list | Only requested when you click the button. The hub queries one predefined loopback server without a token. Verification is a separate request to the displayed destination and can consume quota. |
 | Model, CLI, MCP tool or HTTP bot | A request can include project and room names, goals, folder names, related facts and sources. Connected bots and direct chats can receive up to three completed exchanges with that bot in the same room, up to 600 characters per question and 1,200 per reply. |
 | Built-in Codex | Runs in the project directory with read-only settings. The prompt can include trusted paths, up to 50 top-level directory names and a forwarded answer. Relationship suggestions use up to 6,000 characters of the selected source. |
 | `@메인` | The coordinator sees the eligible roster, goal and context. Assigned work goes to selected bots and their results return to the coordinator. A managed relay can receive room information inside the assigned instruction. |
@@ -22,6 +24,8 @@ Use a new room with fictional content for the first test. Review executables, in
 
 ## Storage and revocation
 
+- The language switch stores only the language choice in browser local storage. The chosen default port is recorded in `hub.port` under the workspace data directory. Paired apps rely on that port.
+
 - Keep the entire data directory private. The default is `~/.botzip/<project-hash>/`. SQLite stores messages, results, evidence, file paths and connection metadata without application-level database encryption. Backups need the same protection.
 - Saved API tokens use Windows user protection or the available macOS Keychain / Linux Secret Service. A session-only key may need re-entry after restart. CLI logins are managed by their respective tools.
 - **The managed dots bridge stores generated owner, API and storage keys in plaintext in `dots/bridge.toml`.** Keep that file, service account JSON, MCP pairing JSON and any custom runner profiles outside the repository.
@@ -30,6 +34,8 @@ Use a new room with fictional content for the first test. Review executables, in
 ## 한국어 요약
 
 봇집은 신뢰하는 PC에서 한 사람이 사용합니다. 허브와 모델 커넥터를 인터넷에 공개하지 마세요. 외부 봇을 처음 연결할 때는 예시 자료만 있는 새 방에서 테스트하세요. 연결 확인도 실제 요청을 보낼 수 있습니다.
+
+**함께 묻기**에서는 보낼 때 선택한 2~4개 대상에 현재 메시지를 전달하고, 방의 대화 이력과 첨부 지식은 제외합니다. 기본 텍스트 도구는 이 PC에서 실행합니다. CLI는 폴더를 읽거나 외부 서비스에 접속할 수 있습니다. Markdown 파일에는 원문과 답변이 담깁니다. 모델 목록 조회는 버튼을 누를 때만 지정된 로컬 서버에 토큰 없이 요청합니다.
 
 연결한 봇에는 질문 외에 방과 프로젝트 정보, 관련 지식과 출처, 같은 방에서 해당 봇과 나눈 최근 완료 대화 최대 3건이 전달될 수 있습니다. 각 질문은 최대 600자, 답변은 최대 1,200자입니다. 메인은 담당자의 결과를 받아 종합합니다. 로컬 CLI도 서비스에 정보를 보낼 수 있습니다.
 

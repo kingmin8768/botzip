@@ -1,60 +1,85 @@
 <p align="center">
-  <img src="web/botzip.svg" width="80" alt="">
+  <img src="web/botzip.svg" width="76" alt="">
 </p>
-<h1 align="center">봇집 · Botzip</h1>
-<p align="center"><strong>Bring the bots you already use into one project chat.</strong></p>
+<h1 align="center">Botzip · 봇집</h1>
+<p align="center"><strong>Ask your bots the same question, or let one divide the work.</strong></p>
 <p align="center">
   <a href="https://github.com/kingmin8768/botzip/actions/workflows/ci.yml"><img src="https://github.com/kingmin8768/botzip/actions/workflows/ci.yml/badge.svg?branch=main" alt="Botzip checks"></a>
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/Python-3.10%2B-25658c" alt="Python 3.10+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-087869" alt="MIT"></a>
 </p>
-<p align="center"><a href="README.md">한국어</a> · <a href="examples/README.md">Build a bot</a> · <a href="CONTRIBUTING.md">Contribute</a> · <a href="SECURITY.md">Security</a></p>
+<p align="center">
+  <a href="README.md">한국어</a> ·
+  <a href="https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.1/botzip-windows-x64.zip"><strong>Get Windows x64</strong></a> ·
+  <a href="https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.1/botzip-source.zip">Source ZIP</a> ·
+  <a href="https://github.com/kingmin8768/botzip/releases/tag/v0.2.0-beta.1">v0.2.0-beta.1</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
 
-Botzip runs on your computer. Invite different bots into each room, mention one directly or let <code>@메인</code> split a task and bring the results back. Messages and source-linked notes stay organized by room. The interface is in Korean.
+Botzip is a single-user messenger that runs on your computer. Invite local models, HTTP bots, MCP tools and devices into separate project rooms. Try the built-in tools without signing up or entering an API key.
 
-![A fictional bookshop room with folder listings, a note and the local word count bot](docs/chat.png)
+![A bookshop uses the folder bot, then extracts open tasks and links from a single message](docs/chat-en.png)
 
 <details>
-<summary>Knowledge graph and mobile views</summary>
+<summary>See the knowledge graph and mobile layout</summary>
 
 ![Knowledge graph for a fictional book club](docs/graph.png)
 
 <p align="center">
-  <img src="docs/mobile.png" width="35%" alt="Mobile chat">
+  <img src="docs/mobile-en.png" width="35%" alt="Mobile chat">
   <img src="docs/mobile-graph.png" width="35%" alt="Mobile knowledge graph">
 </p>
 </details>
 
-## Try it without an account
+## Get your first result
 
-Extract the [source ZIP](https://github.com/kingmin8768/botzip/archive/refs/heads/main.zip) or clone the repository. With Python 3.10 or later, run the commands below. If you downloaded the ZIP, run only the last line from the directory containing `hub.py`. The core hub needs no pip or npm install.
+**Windows x64** · Extract the entire [Windows ZIP](https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.1/botzip-windows-x64.zip) and double-click **`start.cmd`** inside `botzip`. It includes Python and opens your browser. Keep the terminal open.
+
+**macOS, Linux or a source checkout** · Use Python 3.10 or newer. No pip install or build step is needed for the core app. With the source ZIP, run just the last line from the folder containing `hub.py`. On Windows use `py -3 hub.py --open`.
 
 ```sh
 git clone https://github.com/kingmin8768/botzip.git
 cd botzip
-python hub.py
+python3 hub.py --open
 ```
 
-1. Open [the local hub](http://127.0.0.1:8765). On narrow screens, select **프로젝트 대화방** in the chat list.
-2. Send `@폴더봇 list folders`. The built-in bot lists visible top-level directories in your project. By default this is the directory you started in.
-3. Send `Book club → meets on → Saturday` as a group message. Open **지식 그래프** to see the relationship and its source.
-4. Try the [local HTTP bot](examples/README.md) to connect your own code. No AI account is involved.
+1. Choose **English** next to the logo in the chat list. Open **프로젝트 대화방** if you see the list first. The language switch preserves your drafts, saved messages, room names and bot handles. Some server errors and integration prompts are still in Korean.
+2. In an empty group chat, choose **Organize book club notes**. Add a line such as `- [ ] Return books` and press **Send message**. The **To-do list** and **Links** tools run on this computer. The links are never opened.
+3. Choose **Ask again** to edit your question or **Save Markdown** to download the question and results. In an existing group chat, start from **Ask together** under the message box.
 
-Use `py -3` on Windows or `python3` on macOS and Linux if needed. If the port is busy, run `python hub.py --port 0` and open the printed URL. Stop with Ctrl+C.
+If your browser does not open, use the URL printed in the terminal. Stop with `Ctrl+C`. [Connect a sample HTTP bot](examples/README.md#http-contract) · [Data handling](SECURITY.md) · [Release notes](CHANGELOG.md)
 
-## Add a model or service
+## Three ways to ask
 
-| Action | What to expect |
+| Goal | How it works |
 | --- | --- |
-| Send a plain message | Saves a note in a group room. In a direct chat it goes to that bot. |
-| Mention `@코드봇` | Uses your signed-in local Codex CLI in read-only mode. The model can receive project information. |
-| Mention `@메인` | A coordinator plans up to four tasks for invited bots and summarizes the results in the room. It defaults to Codex. You can select a connected model or subscription in the room. |
-| Open **연결** | Add a connection, create one or more bots with roles, then invite them to rooms. Verify replies in a direct chat before delegating. |
+| Ask one bot | Type `@` and use ↑ ↓ and Enter to choose a recipient. Try typing `@folder` and pressing Enter to insert `@폴더봇`. Add your question and send. In a direct chat, just send the question. |
+| Compare answers | Choose **Ask together**, select 2–4 tools or invited bots and send one message. Replies arrive independently. If one bot fails, the others keep their answers. |
+| Split the work | Type `@lead` and press Enter to insert `@메인`. Ask it to assign work. The coordinator delegates up to four tasks to invited bots and returns a summary in the same room. |
 
-The [example team file](team.example.json) shows a model endpoint, an HTTP bot and an SSH device. Copy it to `team.local.json`, remove unused entries, configure only trusted destinations and run `python hub.py --team-config team.local.json`. The placeholders require your own services. Detailed guides in Korean cover [CLI subscriptions](docs/subscriptions.md), [MCP tools](docs/outbound-mcp.md), [devices](docs/devices.md) and [relays](docs/agent-relay.md). The managed dots bridge needs Python 3.11 or later.
+A plain group message saves a note. Try `Book club → meets on → Saturday` and open **Knowledge graph**. Select the relationship to find its source. **Ctrl+K** (Mac **⌘K**) finds rooms and bots.
+
+## Connect a local model
+
+1. Start a chat model in [Ollama](https://docs.ollama.com/api/openai-compatibility), [LM Studio](https://lmstudio.ai/docs/developer/openai-compat) or [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md).
+2. Open **Connect** in a group room. If you already have a connection, choose **Add connection**. Pick the server and click **List models on this PC**. Select a chat model.
+3. **Verify and save** sends a real test request. Give the bot a name and role, then choose **Create bot and open chat**. Type your question after the prefilled handle.
+4. For delegation, choose **Connection settings → Use as @메인 in this room**. Invite only the folder bot for a first test. Ask the lead to have `@폴더봇` list the top-level folders. Compare its summary with the actual folder names.
+
+Model discovery sends no tokens. It queries fixed loopback endpoints for Ollama (11434), LM Studio (1234) and llama.cpp (8080). For a custom port or authenticated endpoint, type the model ID and open **Server and credentials**. Enter the full URL, such as `http://127.0.0.1:8080/v1/chat/completions`, and any required key. The JSON Schema option only applies to task planning. Turn it off for servers that do not support structured output. A chat model can pass verification and still struggle to plan tasks.
+
+## Connect other tools
+
+- The built-in code bot (`@코드봇`) and default lead use a signed-in Codex CLI. You can replace the lead per room.
+- Start with the [HTTP example](examples/README.md#http-contract) or adapt [team.example.json](team.example.json). Keep only trusted services in `team.local.json` and run `python hub.py --team-config team.local.json --open`. The example endpoints are placeholders.
+- Guides in Korean cover [CLI subscriptions](docs/subscriptions.md), [MCP tools](docs/outbound-mcp.md), [devices](docs/devices.md), [the local inbox](docs/local-bridge.md) and [relays](docs/agent-relay.md). For optional packages such as Google Sheets and the managed dots integration, use the source with a full Python installation. Managed dots requires Python 3.11+.
 
 ## Your data
 
-The hub listens on `127.0.0.1`. Start from the same directory to reopen the workspace, or use `--project` and a private `--data-dir` outside the repository. Messages are stored in SQLite under `~/.botzip/<project-hash>/` by default. Connected tools can send data outside your computer and consume account quota. Read the [data flow and reporting guide](SECURITY.md) before connecting an account.
+Botzip listens on `127.0.0.1`. It tries 8765 on first launch and remembers the chosen port for that workspace. If that port is busy, check whether the hub is already running. `--port 0` selects a temporary port. Keep the same port for paired clients.
 
-Run `python -m unittest -v` for the default suite. Botzip uses the [MIT license](LICENSE). The bundled graph library has its own [notices and checksums](web/vendor/PROVENANCE.md).
+The workspace lives in `~/.botzip/<project-hash>/` by default. Use the same starting folder when you upgrade, or set `--project` and a private `--data-dir` outside the repository. Treat the SQLite database and its backups as private.
+
+**Ask together** sends the current message to each selected bot without adding room history or attached knowledge. A CLI may read the project directory and contact its provider. Other requests may include project details, recent exchanges or related sources. Connection checks and calls can consume account quota. Review the [data flow](SECURITY.md) before connecting a service.
+
+Run `python -B -X utf8 -m unittest discover -s tests -t .` for the default suite. [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE) · [Third-party notices](web/vendor/PROVENANCE.md)

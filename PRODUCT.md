@@ -2,7 +2,7 @@
 
 ## Platform
 
-Web, served on loopback for one person. The interface is in Korean.
+Web, served on loopback for one person. Korean is the default. Switching to English changes the controls while preserving drafts, messages and bot handles.
 
 ## Stack
 
@@ -14,7 +14,7 @@ People who already use several assistants and need a shared place to follow a pr
 
 ## Product Purpose
 
-Talk to a bot directly, or give a coordinator work to assign to the bots invited into that room. Follow the result back to its source.
+Talk to a bot directly, compare independent replies from two to four selected tools, or give a coordinator work to assign to the bots invited into that room. Follow the result back to its source.
 
 ## Operating Context
 

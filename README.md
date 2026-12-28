@@ -1,20 +1,26 @@
 <p align="center">
-  <img src="web/botzip.svg" width="80" alt="">
+  <img src="web/botzip.svg" width="76" alt="">
 </p>
 <h1 align="center">봇집 · Botzip</h1>
-<p align="center"><strong>쓰던 봇을 한 방에 초대해 함께 일하세요.</strong></p>
+<p align="center"><strong>여러 봇의 답을 나란히 보고, 필요한 일은 팀에 나눠 맡기세요.</strong></p>
 <p align="center">
   <a href="https://github.com/kingmin8768/botzip/actions/workflows/ci.yml"><img src="https://github.com/kingmin8768/botzip/actions/workflows/ci.yml/badge.svg?branch=main" alt="Botzip checks"></a>
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/Python-3.10%2B-25658c" alt="Python 3.10+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-087869" alt="MIT"></a>
 </p>
-<p align="center"><a href="README.en.md">English</a> · <a href="examples/README.md">내 봇 연결</a> · <a href="CONTRIBUTING.md">기여하기</a> · <a href="SECURITY.md">데이터 보호</a> · <a href="https://github.com/kingmin8768/botzip/releases">릴리스</a></p>
+<p align="center">
+  <a href="README.en.md">English</a> ·
+  <a href="https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.1/botzip-windows-x64.zip"><strong>Windows x64 다운로드</strong></a> ·
+  <a href="https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.1/botzip-source.zip">소스 ZIP</a> ·
+  <a href="https://github.com/kingmin8768/botzip/releases/tag/v0.2.0-beta.1">v0.2.0-beta.1</a> ·
+  <a href="CONTRIBUTING.md">기여하기</a>
+</p>
 
-봇집은 내 컴퓨터에서 실행하는 1인용 채팅 작업실입니다. 방마다 필요한 봇을 초대하고 `@이름`으로 직접 부르세요. `@메인`에게 일을 나눠 맡기면 각 봇의 답과 종합 결과가 같은 방에 남습니다.
+봇집은 내 컴퓨터에서 여는 1인용 메신저입니다. 로컬 모델, HTTP 봇, MCP 도구와 다른 기기를 방마다 따로 초대합니다. 기본 도구는 계정이나 API 키 없이 바로 쓸 수 있습니다.
 
-Botzip brings your own bots, models and devices into local project chats. [Read the English guide →](README.en.md)
+[Compare replies and delegate tasks in one local chat. Read in English →](README.en.md)
 
-![동네 책방 프로젝트에서 폴더봇으로 행사 자료를 찾고 글자봇으로 안내 문구 길이를 확인한 화면](docs/chat.png)
+![가상의 책방에서 폴더를 조회하고 모임 메모에서 미완료 할 일과 링크를 추린 화면](docs/chat.png)
 
 <details>
 <summary>지식 그래프와 모바일 화면 보기</summary>
@@ -27,24 +33,42 @@ Botzip brings your own bots, models and devices into local project chats. [Read 
 </p>
 </details>
 
-## 로그인 없이 시작하기
+## 로그인 없이 첫 답변 받기
 
-**Python 3.10 이상**과 웹 브라우저가 있으면 됩니다. 기본 허브에는 패키지 설치나 API 키가 필요 없습니다. [소스 ZIP](https://github.com/kingmin8768/botzip/archive/refs/heads/main.zip)을 받았다면 압축을 풀고 `hub.py`가 있는 폴더에서 마지막 줄만 실행하세요.
+**Windows x64**에서는 다운로드한 ZIP을 모두 풀고 `botzip` 폴더의 **`start.cmd`**를 더블클릭하세요. 브라우저가 자동으로 열립니다. 실행 중에는 터미널 창을 열어 두세요.
+
+**macOS · Linux · 소스 실행**에는 Python 3.10 이상이 필요합니다. 별도 패키지 설치나 빌드는 없습니다. 소스 ZIP을 받았다면 `hub.py`가 있는 폴더에서 마지막 줄만 실행하세요.
 
 ```sh
 git clone https://github.com/kingmin8768/botzip.git
 cd botzip
-python hub.py
+python3 hub.py --open
 ```
 
-1. [로컬 작업실](http://127.0.0.1:8765)을 여세요. 채팅 목록이 먼저 보이면 **프로젝트 대화방**을 선택합니다.
-2. **프로젝트 폴더 살펴보기**를 누른 뒤 전송하세요. 기본 프로젝트는 명령을 실행한 폴더입니다. 소스 폴더에서는 `docs`, `examples`, `tests`, `web` 등이 보입니다.
-3. 같은 단체방에 `독서 모임 → 열린다 → 토요일 오후 3시`를 보내세요. **지식 그래프**에서 관계를 선택하면 원문을 확인할 수 있습니다.
-4. [글자봇 연결 예제](examples/README.md)를 따라 첫 HTTP 봇을 추가해 보세요. 이 단계까지는 AI 계정이 필요 없습니다.
+1. 채팅 목록이 먼저 보이면 **프로젝트 대화방**을 엽니다. 빈 단체방에서 **독서 모임 메모 정리**를 누르세요.
+2. 예시 메모에 `- [ ] 책 반납하기`를 한 줄 추가하고 **보내기**를 누르세요. **할 일 정리**는 남은 일만, **링크 모음**은 중복을 뺀 주소만 보여줍니다. 두 도구 모두 이 PC에서 처리하며 링크를 열지 않습니다.
+3. **다시 묻기**로 내용을 바꾸거나 **Markdown 저장**으로 질문과 각 결과를 내려받습니다. 이미 메시지가 있는 방에서는 입력창 아래 **함께 묻기**로 시작하세요.
 
-Windows에서는 `py -3 hub.py`, macOS와 Linux에서는 `python3 hub.py`로도 실행할 수 있습니다. 포트가 사용 중이면 `python hub.py --port 0`을 실행하고 터미널에 표시된 주소를 여세요. 종료하려면 터미널에서 Ctrl+C를 누르세요.
+Windows에서 소스를 실행할 때는 `py -3 hub.py --open`을 사용하세요. 브라우저가 뜨지 않으면 터미널에 표시된 주소를 엽니다. 종료는 `Ctrl+C`입니다. [직접 만든 HTTP 봇 연결하기](examples/README.md) · [데이터 보호](SECURITY.md) · [변경 기록](CHANGELOG.md)
 
-방과 봇을 찾을 때는 **Ctrl+K** (Mac은 **⌘K**)를 누르세요. 답변 옆 복사 버튼으로 내용을 가져오거나 책갈피 버튼으로 지식 그래프에 저장할 수 있습니다.
+## 봇에게 질문하는 세 가지 방법
+
+| 하고 싶은 일 | 시작하는 방법 |
+| --- | --- |
+| 한 봇에게 질문 | 단체방에서 `@`를 입력하고 ↑ ↓로 고른 뒤 Enter를 누릅니다. 이름 뒤에 질문을 쓰고 전송하세요. 개인톡에서는 질문만 보내면 됩니다. |
+| 같은 질문으로 여러 답 비교 | **함께 묻기**에서 도구와 초대한 봇 중 2~4개를 고릅니다. 각자 답하고 한 곳에서 실패해도 다른 답은 남습니다. |
+| 일을 나누고 결과 종합 | `@메인 폴더봇에게 최상위 폴더 목록 확인을 맡기고 결과를 알려 줘.`처럼 요청합니다. 방에 연결한 메인이 담당자를 고르고 결과를 모읍니다. |
+
+같은 단체방에 `독서 모임 → 열린다 → 토요일 오후 3시`를 메모로 남겨 보세요. **지식 그래프**에서 관계를 선택하면 원문으로 돌아갈 수 있습니다. 방과 봇 찾기는 **Ctrl+K** (Mac은 **⌘K**)입니다. **English**로 화면 언어를 바꿔도 입력 중인 글, 대화 기록과 봇 이름은 유지됩니다.
+
+## 로컬 모델 연결하기
+
+1. 사용할 서버에서 대화 모델을 준비합니다. [Ollama](https://docs.ollama.com/api/openai-compatibility), [LM Studio](https://lmstudio.ai/docs/developer/openai-compat), [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) 중 하나를 켜세요.
+2. 단체방의 **연결**을 엽니다. 저장한 연결이 있다면 **연결 추가**를 누릅니다. 서버를 고르고 **이 PC의 모델 목록 불러오기**를 눌러 대화 모델을 선택합니다.
+3. **연결 확인 및 저장**은 실제 테스트 요청을 보냅니다. 성공하면 봇 이름과 역할을 적고 **봇 만들고 대화방에서 부르기**를 누르세요. 채팅에 채워진 이름 뒤에 질문을 입력합니다.
+4. 업무 배정까지 맡기려면 **연결 설정 → 이 방의 @메인으로 사용**을 선택합니다. 처음에는 방에 폴더봇만 남기고 위 예시로 실제 폴더명과 종합 답변을 대조해 보세요.
+
+목록 조회는 토큰 없이 이 PC의 기본 포트(Ollama 11434, LM Studio 1234, llama.cpp 8080)에만 요청합니다. 다른 포트나 인증이 필요한 서버는 모델 ID를 직접 적고 **서버 주소와 인증 설정**에서 `http://127.0.0.1:8080/v1/chat/completions`와 같은 전체 주소와 필요한 키를 입력하세요. JSON Schema 옵션은 메인이 일을 배정할 때만 사용합니다. 서버가 지원하지 않으면 꺼 두세요. 일반 답변이 가능한 모델도 작업 배정에는 실패할 수 있습니다.
 
 ## 사용할 기능 고르기
 
@@ -56,7 +80,7 @@ Windows에서는 `py -3 hub.py`, macOS와 Linux에서는 `python3 hub.py`로도 
 | 다른 기기에 작업 요청 | [기기별 SSH와 허용 작업 설정](docs/devices.md) |
 | 외부 앱에서 요청을 받고 답변 | [로컬 MCP 수신함](docs/local-bridge.md) 또는 [외부 에이전트 워커](docs/agent-relay.md) |
 
-외부 연결은 서비스별 계정, 권한과 실행 환경에 따라 동작합니다. 내장 dots에는 Python 3.11 이상이 필요합니다. **연결 확인** 후에는 개인톡에서 실제 답이 돌아오는지도 확인하세요.
+외부 연결은 서비스별 계정, 권한과 실행 환경에 따라 동작합니다. 추가 패키지를 설치하는 Google Sheets 연동과 내장 dots는 소스 ZIP과 일반 Python 환경에서 사용하세요. 내장 dots에는 Python 3.11 이상이 필요합니다. **연결 확인** 후에는 개인톡에서 실제 답이 돌아오는지도 확인하세요.
 
 ### 프로젝트와 방
 
@@ -96,6 +120,8 @@ Windows에서는 `py -3 hub.py`, macOS와 Linux에서는 `python3 hub.py`로도 
 
 ### 외부로 전달되는 정보
 
+**함께 묻기**는 선택한 대상마다 현재 메시지를 보냅니다. 방의 이전 대화나 지식을 덧붙이지 않습니다. 로컬 도구만 선택하면 외부로 전송하지 않습니다. CLI를 선택하면 실행기가 프로젝트 폴더를 읽거나 서비스에 접속할 수 있습니다. **Markdown 저장** 파일에는 질문과 결과 원문이 포함됩니다.
+
 봇을 호출하면 질문과 함께 프로젝트·방 목표, 폴더 이름, 관련 지식과 출처가 전달될 수 있습니다. 연결한 봇에는 같은 방에서 그 봇과 나눈 **최근 완료 대화 최대 3건**도 포함될 수 있습니다. `@메인`은 배정한 작업 결과를 받아 종합합니다. 연결 확인과 호출에는 해당 계정의 사용량이 적용될 수 있습니다. [연결별 전송 범위와 저장 위치](SECURITY.md)
 
 구독 로그인은 해당 CLI가 보관합니다. 연결 화면에 입력한 API 토큰은 Windows에서 현재 사용자 계정으로 암호화합니다. macOS에서는 키체인, Linux에서는 사용 가능한 Secret Service에 저장합니다. 키 저장소가 없는 환경에서는 연결 상세에 재입력 안내가 표시됩니다. 상시 운영하는 HTTP 봇은 팀 설정의 `api_key_env`로 미리 준비한 환경 변수를 사용할 수도 있습니다.
@@ -117,14 +143,16 @@ SQLite → 저장한다 → 대화 기록
 
 ## 데이터와 검증
 
-허브는 `127.0.0.1`에서 실행됩니다. 기본 DB 위치는 사용자 홈의 `.botzip/<시작 프로젝트 경로 해시>/room.sqlite3`입니다. 한 DB에 그 작업실의 모든 프로젝트와 방이 들어갑니다. 기존 단일 방을 업그레이드하면 이전 대화와 답변이 첫 프로젝트의 방에 남습니다.
+허브는 `127.0.0.1`에서 실행됩니다. 처음에는 8765번을 시도하고 사용 중이면 빈 포트를 고릅니다. 선택한 번호를 데이터 폴더의 `hub.port`에 저장합니다. 재실행할 때 이 포트가 사용 중이라면 이미 실행한 창이 있는지 확인하세요. `--port 0`을 주면 저장한 번호를 바꾸지 않고 임시 포트로 엽니다. 외부 앱의 수신함을 연결한 뒤에는 같은 포트를 유지하세요.
+
+기본 DB 위치는 사용자 홈의 `.botzip/<시작 프로젝트 경로 해시>/room.sqlite3`입니다. 한 DB에 그 작업실의 모든 프로젝트와 방이 들어갑니다. 기존 단일 방을 업그레이드하면 이전 대화와 답변이 첫 프로젝트의 방에 남습니다.
 
 같은 작업실로 돌아오려면 같은 시작 경로를 사용하세요. `--project`로 시작 폴더를 지정하거나 `--data-dir`로 데이터 폴더를 고정할 수 있습니다. 데이터 폴더는 저장소 밖의 비공개 위치를 권장합니다. 대화 DB와 내장 dots의 `dots/bridge.toml`에는 각각 대화 원문과 키가 평문으로 남습니다.
 
 소스 폴더에서 기본 검사를 실행합니다.
 
 ```sh
-python -m unittest -v
+python -B -X utf8 -m unittest discover -s tests -t .
 ```
 
 기본 검사는 임시 DB와 로컬 테스트 상대를 사용합니다. [프로젝트 구조와 선택 검사](CONTRIBUTING.md) · [공개 전 점검](docs/release.md) · [MIT 라이선스](LICENSE)

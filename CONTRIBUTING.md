@@ -20,7 +20,8 @@ Read the [community guidelines](CODE_OF_CONDUCT.md) and the [messenger design gu
 | Projects, rooms and evidence | `workspace.py` stores membership and paths. `knowledge.py` stores relationships with their sources. |
 | Connecting an existing bot | `connections.py` manages accounts, bots and routing. Adapters live in `subscription.py`, `outbound_mcp.py`, `outbound_http.py` and `devices.py`. |
 | Receiving work from Botzip | `bridge.py` and `bridge_stdio.py` implement the inbox. `agent_relay.py`, `managed_relay.py` and `dots_runtime.py` handle optional integrations. |
-| Browser UI | `web/app.js` handles chat, `web/connect.js` handles setup and `web/graph.js` handles evidence. Edit the matching HTML and CSS directly. |
+| Browser UI | `web/app.js` handles chat, `web/connect.js` handles setup and `web/graph.js` handles evidence. Add UI labels to `web/locale.js`. Keep user content, names and model replies out of the translation table. |
+| Packaging | `scripts/package.py` builds archives from a committed tree. See the [release checklist](docs/release.md). |
 | Tests | `tests/test_*.py` follows the module names. Use temporary directories, synthetic data and loopback services. |
 
 For a new service, try an HTTP adapter or MCP tool first. A bot that can accept an instruction and return text often needs no changes to the hub. For routing changes, test direct messages, delegated tasks and a room where the bot was never invited.
@@ -30,7 +31,7 @@ For a new service, try an HTTP adapter or MCP tool first. A bot that can accept 
 Use Python 3.10+ from the root. The default suite needs no API keys. It creates temporary databases, launches child processes and binds local ports.
 
 ```sh
-python -m unittest -v
+python -B -X utf8 -m unittest discover -s tests -t .
 python -m unittest -v tests.test_hub
 ```
 
@@ -39,16 +40,18 @@ For UI changes, check narrow and wide screens, keyboard navigation, and errors. 
 ```sh
 python -m pip install playwright==1.60.0
 python -m playwright install chromium
-BOTZIP_TEST_BROWSER=1 python -m unittest -v tests.test_connections tests.test_knowledge
+BOTZIP_TEST_BROWSER=1 python -B -X utf8 -m unittest discover -s tests -t .
 ```
 
 In PowerShell, run the same installation commands and replace the last line with this block.
 
 ```powershell
 $env:BOTZIP_TEST_BROWSER = '1'
-try { python -m unittest -v tests.test_connections tests.test_knowledge }
+try { python -B -X utf8 -m unittest discover -s tests -t . }
 finally { Remove-Item Env:BOTZIP_TEST_BROWSER }
 ```
+
+For a narrower check, `tests.test_compare` covers independent replies, mentions, switching languages and exporting a comparison. `tests.test_connections` exercises setup and the model API with local test servers. Keep real service calls out of the default suite.
 
 Two further checks are opt-in and excluded from CI. `BOTZIP_TEST_CODEX=1` with `tests.test_hub` sends real requests through your signed-in Codex CLI and consumes quota. `BOTZIP_TEST_NATIVE_VAULT=1` with `tests.test_credential_vault` writes and removes a test item in an unlocked macOS or Linux vault. Use a dedicated test account and unset these flags afterwards.
 

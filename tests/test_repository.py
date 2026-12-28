@@ -60,7 +60,7 @@ class RepositoryTest(unittest.TestCase):
         private = [".codex-attachments/clip.mp4", ".env.local", "team.local.json",
                    "subscription-runners.json", "outbound-mcp.local.json", "pair.json",
                    "google-service-account.json", "data/dots/bridge.toml",
-                   "room.sqlite3-wal", "room.managed-relay.sqlite3", "worker/projects.json"]
+                   "room.sqlite3-wal", "room.managed-relay.sqlite3", "data/hub.port", "worker/projects.json"]
         # On Windows, patch.dict restores empty values in os.environ but not in the native environment.
         ignored = subprocess.check_output(
             ["git", "check-ignore", "--no-index", "--", *private], cwd=ROOT, env=os.environ, text=True)

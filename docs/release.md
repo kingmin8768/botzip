@@ -10,17 +10,19 @@
 ## 검사와 묶음 만들기
 
 1. [기여 안내](../CONTRIBUTING.md)에 따라 기본 검사와 브라우저 검사를 실행합니다. 변경한 연결의 실제 계정 검사 여부는 따로 기록합니다.
-2. 아래 명령으로 검토한 Git 트리만 압축합니다. 작업 폴더 전체를 압축하면 무시된 개인 파일까지 포함될 수 있습니다.
+2. 아래 명령으로 HEAD의 Git 트리만 압축합니다. `git archive --mtime`을 지원하는 Git이 필요합니다. 소스 ZIP만 준비하려면 `--windows`를 생략합니다.
 
 ```sh
-git archive --format=zip --prefix=botzip/ --output=botzip-source.zip "HEAD^{tree}"
-python -m zipfile -t botzip-source.zip
-python -m zipfile -l botzip-source.zip
+python scripts/package.py --windows
+python -m zipfile -t dist/botzip-source.zip
+python -m zipfile -t dist/botzip-windows-x64.zip
 ```
 
-3. 압축에 `LICENSE`, `web/vendor/LICENSE`, `web/vendor/Pretendard-LICENSE.txt`, [출처와 체크섬](../web/vendor/PROVENANCE.md), 테스트와 예제가 포함됐는지 확인합니다. `.git`, 첨부파일, 대화 DB, 개인 연결 파일은 없어야 합니다.
-4. 빈 폴더에 풀고 그 안의 `botzip`으로 이동합니다. `python -m unittest -v`를 다시 실행합니다. Git 정보가 없는 ZIP에서는 Git 검사 한 건이 생략됩니다.
-5. `python hub.py --port 0`으로 시작합니다. [첫 대화](../README.md)와 [글자봇 연결](../examples/README.md) 모두 터미널에 표시된 허브 주소에서 확인합니다. 8765번에는 기존 작업실이 열려 있을 수 있습니다. 새로고침 후 기록과 지식 그래프도 확인합니다.
+3. Windows용 빌드는 [CPython 3.14.11 x64 임베디드 ZIP](https://www.python.org/downloads/release/python-31411/)의 SHA-256을 확인하고 `runtime/`에 포함합니다. `python314._pth`에 상위 경로 `..`를 추가하고 `runtime/LICENSE.txt`는 원문 그대로 유지합니다. 버전을 바꾸면 출처, 체크섬, 경로 파일과 테스트를 함께 확인합니다.
+4. `python -m zipfile -l`로 두 묶음에 `LICENSE`, `web/vendor/LICENSE`, `web/vendor/Pretendard-LICENSE.txt`, [출처와 체크섬](../web/vendor/PROVENANCE.md), 테스트와 예제가 포함됐는지 확인합니다. `.git`, 첨부파일, 대화 DB, 개인 연결 파일, 모델 파일은 없어야 합니다.
+5. 소스를 빈 폴더에 풀고 `botzip` 안에서 `python -B -X utf8 -m unittest discover -s tests -t .`를 다시 실행합니다. Git 정보가 없는 ZIP에서는 Git 검사 한 건이 생략됩니다.
+6. Windows ZIP을 별도로 풀고 시스템 Python 없이 `start.cmd`로 엽니다. [첫 대화](../README.md), [글자봇 연결](../examples/README.md), 언어 전환, 작은 화면, 저장과 재실행을 확인하세요. 기본 포트가 사용 중이면 처음에 선택한 포트와 다시 열었을 때 주소가 일치하는지도 확인합니다.
+7. 릴리스에 두 ZIP과 `dist/SHA256SUMS.txt`를 첨부한 뒤 로그인하지 않은 환경에서 내려받아 해시를 대조합니다. Windows에서는 `Get-FileHash`, Linux에서는 `sha256sum -c SHA256SUMS.txt`, macOS에서는 `shasum -a 256 -c SHA256SUMS.txt`를 쓸 수 있습니다.
 
 ## 공개 기록
 

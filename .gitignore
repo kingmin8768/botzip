@@ -10,6 +10,7 @@ Thumbs.db
 
 # Workspace data and private connection files
 .botzip/
+hub.port
 *.sqlite3*
 *.sqlite
 *.db
