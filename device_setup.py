@@ -31,9 +31,9 @@ if __name__ == "__main__":
 """
 README = """# 내 컴퓨터를 SSH 기기로 연결하기
 
-1. 허브에서 받은 ZIP을 연결할 Mac 또는 Windows PC로 옮겨 새 폴더에 모두 풉니다.
+1. 허브에서 받은 ZIP을 연결할 Windows, Mac 또는 Linux 컴퓨터로 옮겨 새 폴더에 모두 풉니다.
 2. SSH로 로그인할 계정에서 터미널을 열고 압축을 푼 폴더로 이동합니다.
-   Python 3.10 이상에서 Mac은 `python3 -I setup.py`, Windows는 `python -I setup.py`를 실행하세요.
+   Python 3.10 이상에서 Mac과 Linux는 `python3 -I setup.py`, Windows는 `python -I setup.py`를 실행하세요.
 3. 이 기기의 프로젝트 폴더, 프로젝트 별칭, 허용할 작업을 입력하고 표시된 내용을 확인합니다.
    `folders`는 최상위 폴더 이름, `codex`는 질문과 방 문맥을 사용하는 읽기 전용 Codex 작업입니다.
 4. 같은 ZIP의 [SSH 연결 안내](docs/devices.md)에 따라 원격 로그인, 허브 공개 키 등록,

@@ -16,6 +16,7 @@
   let mainId;
   let localModels = {};
   const exampleURL = "http://127.0.0.1:9090/ask";
+  const exampleHelp = ui("Windows는 examples/word_count.cmd, Mac은 examples/word_count.command를 여세요. Linux는 봇집 폴더에서 sh start.sh --word-count를 실행하세요. 창은 열어 두고 토큰은 비워 두세요.");
   let activeMethod = "mcp", editingMethod = false;
   let servers = [], discovery = null, newTargetFor = null, presetLocalServer = "", presetTool = "";
   const methods = {
@@ -23,7 +24,7 @@
     mcp:[ui("기존 봇"), ui("MCP 도구로 봇을 직접 호출"), "plug"],
     http:[ui("봇 API"), ui("봇의 HTTP 게이트웨이에 요청"), "link"],
     openai:[ui("모델 API"), ui("API 키와 모델 ID로 연결"), "braces"],
-    device:[ui("내 기기"), ui("Mac 또는 Windows에서 작업 실행"), "monitor"],
+    device:[ui("내 기기"), ui("Windows, Mac, Linux에서 작업 실행"), "monitor"],
     paired:[ui("외부 앱 수신함"), ui("연결한 앱이 요청을 가져가서 회신"), "chat"],
     manual:[ui("사용자 전달"), ui("원래 대화에 요청과 답변을 직접 전달"), "letter"]
   };
@@ -116,7 +117,7 @@
       resetModels();
       $("method-title").textContent = name + ui(" 연결");
       if (example) {
-        $("preset-help").textContent = ui("Windows는 examples 폴더의 word_count.cmd를 여세요. macOS와 Linux는 새 터미널에서 python3 examples/word_count.py 를 실행하세요. 토큰은 비워 두세요.");
+        $("preset-help").textContent = exampleHelp;
       } else if (localModels[name]) {
         $("preset-help").textContent = name + ui("의 로컬 서버를 켠 뒤 모델 목록을 불러오세요. 목록 조회에는 토큰을 보내지 않아요. 서버가 인증을 요구하면 모델 ID를 직접 입력하세요.");
         $("model-timeout").value = "120";
@@ -832,7 +833,7 @@
     } catch (err) {
       $(target).textContent = err instanceof TypeError ? ui("허브 연결을 확인하고 다시 시도하세요.") : ui(err.message);
       if (target === "connection-feedback" && !$("create-form").hidden && $("endpoint").value === exampleURL) {
-        $(target).textContent += ui(" 글자봇 예제 서버를 먼저 실행하고 창을 열어 두세요. Windows에서는 examples 폴더의 word_count.cmd를 여세요.");
+        $(target).textContent += " " + exampleHelp;
       }
       $(target).classList.add("failed");
       $(target).scrollIntoView({block:"nearest"});

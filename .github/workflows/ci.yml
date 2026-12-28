@@ -21,11 +21,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-latest, python: "3.10"}
-          - {os: windows-latest, python: "3.12"}
-          - {os: macos-latest, python: "3.13"}
+          - {os: ubuntu-latest, python: "3.10", target: linux-x64}
+          - {os: windows-latest, python: "3.12", target: windows-x64}
+          - {os: macos-latest, python: "3.13", target: macos-arm64}
           # Playwright 1.60 ships Chromium for Ubuntu 24.04.
           - {os: ubuntu-24.04, python: "3.14", browser: true}
+          - {os: ubuntu-24.04-arm, python: "3.14", target: linux-arm64, package_only: true}
+          - {os: macos-15-intel, python: "3.14", target: macos-x64, package_only: true}
+          - {os: windows-11-arm, python: "3.14", target: windows-arm64, package_only: true}
     env:
       PYTHONUTF8: "1"
       NO_PROXY: localhost,127.0.0.1
@@ -43,6 +46,21 @@ jobs:
           python -m pip install playwright==1.60.0
           python -m playwright install --with-deps --only-shell chromium
       - name: Run tests
+        if: ${{ !matrix.package_only }}
         env:
           BOTZIP_TEST_BROWSER: ${{ matrix.browser && '1' || '0' }}
         run: python -m unittest discover -s tests -t . -v
+      - name: Package and run on the target OS
+        if: matrix.target
+        timeout-minutes: 5
+        run: |
+          python scripts/package.py --target ${{ matrix.target }}
+          python scripts/check_portable.py dist/botzip-${{ matrix.target }}.${{ runner.os == 'Windows' && 'zip' || 'tar.gz' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.target && github.event_name == 'push'
+        with:
+          name: botzip-${{ matrix.target }}
+          path: dist/botzip-${{ matrix.target }}.*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1

@@ -104,7 +104,8 @@ class DeviceTests(unittest.TestCase):
         with patch.object(devices, "_exchange") as ssh:
             for key, value in [("host", "-oProxyCommand=x"), ("host", "user@host"), ("host", "x\ny"),
                                ("project", "/tmp"), ("project", ".."), ("name", "@맥"), ("name", "나;whoami"),
-                               ("role", ""), ("action", "command"), ("platform", None), ("kind", "ssh"),
+                               ("role", ""), ("action", "command"), ("platform", None), ("platform", []),
+                               ("platform", "linux; echo"), ("kind", "ssh"),
                                ("command", "hostname")]:
                 with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                     devices.call_device({**SPEC, key: value}, "목록", "")
@@ -112,13 +113,14 @@ class DeviceTests(unittest.TestCase):
 
     def test_codex_data_stays_on_stdin_and_ssh_command_is_fixed(self):
         question, context = '"; echo $HOME & exit', "방에서 고른 한글 자료"
-        for platform in ("macos", "windows"):
+        for platform in ("macos", "windows", "linux"):
             spec = {**SPEC, "platform": platform, "action": "codex"}
             with self.subTest(platform=platform), patch.object(devices, "_exchange",
                        return_value='{"reply":"정상"}'.encode()) as ssh:
                 self.assertEqual(devices.call_device(spec, question, context), "정상")
                 args, data = ssh.call_args.args
                 self.assertEqual(args[-3:], ["--", SPEC["host"], devices.COMMAND[platform]])
+                self.assertTrue(args[-1].startswith("python -I " if platform == "windows" else "python3 -I "))
                 for setting in ("-T", "-a", "-x", "BatchMode=yes", "StrictHostKeyChecking=yes",
                                 "PreferredAuthentications=publickey", "ClearAllForwardings=yes",
                                 "PermitLocalCommand=no", "ControlPath=none", "UpdateHostKeys=no"):

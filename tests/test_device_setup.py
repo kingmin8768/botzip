@@ -47,7 +47,7 @@ class DeviceSetupTests(unittest.TestCase):
         return run.stdout + run.stderr
 
     def request(self, request):
-        platform = "windows" if os.name == "nt" else "macos"
+        platform = "windows" if os.name == "nt" else "macos" if sys.platform == "darwin" else "linux"
         command = [sys.executable, *shlex.split(devices.COMMAND[platform])[1:]]
         run = subprocess.run(command, input=json.dumps(request).encode(), env=self.env,
                              cwd=self.home, check=True, capture_output=True, timeout=10)

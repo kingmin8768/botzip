@@ -18,7 +18,7 @@ ALIAS = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}")
 # This literal works in cmd, PowerShell and POSIX login shells. No request
 # field or SSH config value is interpolated into Python or shell source.
 WORKER = """ -I -c "from pathlib import Path; import runpy; runpy.run_path(str(Path.home()/'.botzip'/'worker'/'devices.py'),run_name='__main__')" worker"""
-COMMAND = {"macos": "python3" + WORKER, "windows": "python" + WORKER}
+COMMAND = {"macos": "python3" + WORKER, "linux": "python3" + WORKER, "windows": "python" + WORKER}
 ERRORS = {
     "request": "기기 요청 형식 또는 크기를 확인하세요.",
     "denied": "이 기기에서 허용한 프로젝트와 작업을 확인하세요.",
@@ -39,7 +39,8 @@ def validate_device(spec):
     fields = {"name", "role", "kind", "host", "project", "action"}
     if (not isinstance(spec, dict) or set(spec) - {"platform"} != fields
             or spec["kind"] != "device" or not _alias(spec["host"]) or not _alias(spec["project"])
-            or spec["action"] not in ACTIONS or spec.get("platform", "macos") not in ("macos", "windows")):
+            or spec["action"] not in ACTIONS or not isinstance(spec.get("platform", "macos"), str)
+            or spec.get("platform", "macos") not in COMMAND):
         raise ValueError("기기 설정의 필드, SSH 별칭, 프로젝트, 작업과 플랫폼을 확인하세요.")
     if (not isinstance(spec["name"], str) or not re.fullmatch(r"[\w-]{1,32}", spec["name"])
             or not isinstance(spec["role"], str) or not spec["role"].strip()
