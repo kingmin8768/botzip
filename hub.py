@@ -25,7 +25,7 @@ import device_setup
 import knowledge
 import workspace
 from team import (CODEX, FOLDER, DIRECT_TIMEOUT, TEAM_TIMEOUT, LOCAL_TOOLS, MAX_WORKERS,
-                  Team, TeamError, direct_timeout, local_result, run_tasks)
+                  Team, TeamError, direct_timeout, local_result, run_tasks, task_evidence)
 
 
 WEB = Path(__file__).resolve().with_name("web")
@@ -270,7 +270,14 @@ class Room:
                     record["compare"] = True
                 elif kind in ("manual", "paired"):
                     record["handoff"] = {k:spec.get(k,"") for k in ("kind","service","url")}
-                turns.append({**record, "evidence": json.loads(r["evidence"]), "tasks": steps.get(r["id"], [])})
+                tasks = steps.get(r["id"], [])
+                if r["bot"] == "메인" and tasks and r["reply"]:
+                    # Keep the full reply for copy and citation. The chat shows the tasks separately.
+                    heading = "전문가별 작업 결과\n" if r["status"] == "done" else ""
+                    suffix = "\n\n" + heading + task_evidence(tasks)
+                    if r["reply"].endswith(suffix):
+                        record["summary"] = r["reply"].removesuffix(suffix)
+                turns.append({**record, "evidence": json.loads(r["evidence"]), "tasks": tasks})
             return turns
 
     def progress(self, turn, agent, instruction, status, result):

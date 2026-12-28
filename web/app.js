@@ -139,8 +139,14 @@
       time.dateTime = date.toISOString();
       heading.append(time);
     }
-    let previewText = preview ? (preview.author ? preview.author + ": " : "") + preview.text : subtitle;
-    if (english() && preview?.author === "함께 묻기") previewText = "Ask together · Compare replies";
+    let previewText = subtitle;
+    if (preview?.author === "함께 묻기") {
+      previewText = english() ? "Ask together · Compare replies" : preview.text;
+    } else if (preview) {
+      const mine = preview.author === "나";
+      const text = mine || preview.author === "폴더봇" ? preview.text : replyText(preview.text).textContent;
+      previewText = (mine ? ui("나") : preview.author) + " · " + text;
+    }
     details.append(heading, element("span", previewText, "row-preview"));
     row.append(avatar(members, group), details);
     return row;
@@ -761,6 +767,21 @@
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
+  function replyText(text) {
+    // Model output is untrusted. Only create text, emphasis and code nodes.
+    const p = element("p");
+    const tokens = /^```[^\n]*\n([\s\S]*?)^```[ \t]*$|`([^`\n]+)`|\*\*([^*\n]+)\*\*/gm;
+    let start = 0;
+    for (const match of text.matchAll(tokens)) {
+      const [raw, block, code, bold] = match;
+      p.append(text.slice(start, match.index), bold ? element("strong", bold) :
+        element("code", code ?? block.replace(/\r?\n$/, ""), code ? "" : "code-block"));
+      start = match.index + raw.length;
+    }
+    p.append(text.slice(start));
+    return p;
+  }
+
   function comparison(turn) {
     const results = element("section", undefined, "comparison");
     results.setAttribute("aria-label", ui("함께 묻기 결과"));
@@ -791,7 +812,8 @@
       } else {
         title.append(element("small", ui(statusLabels[task.status])));
       }
-      card.append(title, element("p", task.result || ui("답변을 기다리고 있어요.")));
+      card.append(title, task.status === "done" && !task.agent.includes(" ") ?
+        replyText(task.result) : element("p", task.result || ui("답변을 기다리고 있어요.")));
       results.append(card);
     }
     return results;
@@ -831,8 +853,9 @@
       if (turn.handoff && turn.handoff.kind !== "paired" && turn.status === "done") {
         content.append(element("span", ui("사용자 전달"), "step-status"));
       }
-      content.append(element("p", turn.status === "pending" ? ui("답변을 작성하고 있습니다…") : turn.reply,
-        turn.status === "error" ? "error" : ""));
+      const text = turn.status === "pending" ? ui("답변을 작성하고 있습니다…") : turn.summary ?? turn.reply;
+      content.append(turn.status === "done" && !isFolder ? replyText(text) :
+        element("p", text, turn.status === "error" ? "error" : ""));
     }
     if (turn.tasks?.length) {
       const steps = element("ol", undefined, "steps");
@@ -841,7 +864,11 @@
         const li = element("li");
         li.append(element("b", task.agent), element("span", ui(statusLabels[task.status]) || task.status, "step-status"),
           element("p", task.instruction));
-        if (task.result) li.append(element("p", task.result, "step-result"));
+        if (task.result) {
+          const result = task.agent === "폴더봇" ? element("p", task.result) : replyText(task.result);
+          result.className = "step-result";
+          li.append(result);
+        }
         steps.append(li);
       }
       content.append(steps);

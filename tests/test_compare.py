@@ -69,6 +69,50 @@ class CompareTests(unittest.TestCase):
         self.assertIn("없어요", tasks[1]["result"])
         self.assertNotIn("보냈음", tasks[0]["result"])
 
+    def test_team_summary_omits_only_the_exact_evidence_block(self):
+        report = "전문가별 작업 결과\n**완료**"
+        plan = json.dumps({"tasks": [{"agent": "첫봇", "instruction": "확인"}]})
+        with patch.object(team.Team, "_coordinate", side_effect=[plan, report]), \
+                patch("team._http", return_value={"reply": "상세 결과"}):
+            self.room.send({"room": 1, "body": "@메인 확인", "token": str(uuid4())})
+        turn, = self.room.history()
+        self.assertEqual(turn["summary"], report)
+        self.assertIn("상세 결과", turn["reply"])
+        self.assertEqual(turn["tasks"][0]["result"], "상세 결과")
+        with closing(self.room.connect()) as db, db:
+            db.execute("UPDATE turns SET reply=reply || '추가 내용'")
+        self.assertNotIn("summary", self.room.history()[0])
+
+    @unittest.skipUnless(os.getenv("BOTZIP_TEST_BROWSER") == "1", "opt-in Playwright Chromium test")
+    def test_reply_formatting_treats_html_as_text_and_keeps_the_original_for_copy(self):
+        from playwright.sync_api import expect, sync_playwright
+
+        plan = json.dumps({"tasks": [{"agent": "첫봇", "instruction": "확인"}]})
+        report = "**요약** `example` <img src=x>\n```html\n**raw** <svg>\n```"
+        with patch.object(team.Team, "_coordinate", side_effect=[plan, report]), \
+                patch("team._http", return_value={"reply": "상세 결과"}):
+            self.room.send({"room": 1, "body": "@메인 확인", "token": str(uuid4())})
+        with bind_hub(0) as server, sync_playwright() as pw:
+            server.room = self.room
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                browser = pw.chromium.launch()
+                page = browser.new_page(viewport={"width": 320, "height": 720})
+                page.add_init_script("Object.defineProperty(navigator, 'clipboard', {value: "
+                                     "{writeText: async text => {window.copied = text}}})")
+                page.goto(f"http://127.0.0.1:{server.server_port}/?room=1")
+                bubble = page.locator(".reply > div > p")
+                expect(bubble.locator("strong")).to_have_text("요약")
+                expect(bubble.locator("code")).to_have_text(["example", "**raw** <svg>"])
+                expect(bubble).to_contain_text("<img src=x>")
+                expect(bubble.locator("img,svg")).to_have_count(0)
+                self.assertEqual(page.locator(".reply").inner_text().count("상세 결과"), 1)
+                page.get_by_role("button", name="답변 복사", exact=True).click()
+                self.assertEqual(page.evaluate("window.copied"), self.room.history()[0]["reply"])
+                browser.close()
+            finally:
+                server.shutdown()
+
     def test_english_tool_output_is_generated_for_this_message_only(self):
         tools = ["할 일 정리", "링크 모음", "글자 통계"]
         for options in ({"language": "en"}, {}):

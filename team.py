@@ -286,6 +286,12 @@ def local_result(name, text, english=False):
     raise TeamError("알 수 없는 도구입니다.")
 
 
+def task_evidence(tasks):
+    return "\n\n".join(
+        f"@{t['agent']} · {t['instruction']} ({'완료' if t['status'] == 'done' else '실패'})\n{t['result']}"
+        for t in tasks)
+
+
 def run_tasks(tasks, invoke, progress):
     """Execute independently, keeping progress writes on the caller thread and results in input order."""
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
@@ -430,9 +436,7 @@ class Team:
             progress(task["agent"], task["instruction"], "pending", "")
         run_tasks(tasks, lambda name, instruction: self.direct(name, instruction, context, codex, folder), progress)
 
-        evidence = "\n\n".join(
-            f"@{t['agent']} · {t['instruction']} ({'완료' if t['status'] == 'done' else '실패'})\n{t['result']}"
-            for t in tasks)
+        evidence = task_evidence(tasks)
         if all(t["status"] == "error" for t in tasks):
             raise TeamError("모든 전문가 작업이 실패했습니다.\n\n" + evidence)
         try:
