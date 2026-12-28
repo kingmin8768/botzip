@@ -424,7 +424,7 @@ class Team:
         except Exception:
             raise TeamError(f"{name} 작업에 실패했습니다. 연결 상태와 설정을 확인하세요.") from None
 
-    def run(self, question, context, codex, folder, progress, *, allowed=None):
+    def run(self, question, context, codex, folder, progress, *, allowed=None, folder_data=None):
         """Run one parallel delegation round. Progress callbacks stay on the caller thread."""
         _inputs(question, context)
         invited = set(self._workers if allowed is None else allowed)
@@ -460,9 +460,10 @@ class Team:
         evidence = task_evidence(tasks, self.english)
         if all(t["status"] == "error" for t in tasks):
             raise TeamError(("All tasks failed." if self.english else "모든 전문가 작업이 실패했습니다.") + evidence)
-        # Separate lines for the coordinator so small models see values after the first line.
-        # Keep the original text in the task history and the copyable transcript.
-        outcomes = [{**task, "result": task["result"].split("\n")} for task in tasks]
+        # Give the coordinator names and counts without localized UI labels.
+        # The task history and copyable transcript keep the original reply.
+        outcomes = [{**t, "result": folder_data}
+                    if t["agent"] == FOLDER and t["status"] == "done" and folder_data else t for t in tasks]
         try:
             summary = self._coordinate(SYNTHESIZE_EN if self.english else SYNTHESIZE,
                                        {"goal": question, "context": context, "outcomes": outcomes}, codex)

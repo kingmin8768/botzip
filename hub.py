@@ -106,8 +106,10 @@ def ask_codex(command, project, prompt):
         return result
 
 
-def project_folders(project, english=False):
+def project_folders(project, english=False, *, details=None):
     listing = folder_listing(Path(project["primary"]))
+    if details is not None:
+        details.update(listing)
     if listing["count"]:
         title = f"Top-level folders · {listing['count']}" if english else f"최상위 폴더 {listing['count']}개"
         reply = "\n".join([title, *listing["names"]])
@@ -118,10 +120,13 @@ def project_folders(project, english=False):
     for key, title in (("trusted", "Trusted" if english else "추가 신뢰"), ("reference", "Reference" if english else "참고")):
         for path in project[key]:
             try:
-                names = folder_listing(Path(path))["names"]
-                contents = ", ".join(names) or ("No subfolders" if english else "하위 폴더 없음")
+                extra = folder_listing(Path(path))
+                contents = ", ".join(extra["names"]) or ("No subfolders" if english else "하위 폴더 없음")
             except OSError:
                 contents = "Unable to read folder" if english else "폴더를 읽을 수 없음"
+                extra = {"error": contents}
+            if details is not None:
+                details.setdefault(key, []).append({"folder": Path(path).name, **extra})
             reply += f"\n\n{title} · {Path(path).name}\n{contents}"
     return reply
 
@@ -496,8 +501,10 @@ class Room:
                         return ask_codex(self.codex, Path(project["primary"]),
                                          f"추가로 신뢰한 읽기 경로: {paths}\n{request}")
 
+                    folder_data = {}
+
                     def folders():
-                        return project_folders(project, english)
+                        return project_folders(project, english, details=folder_data)
 
                     def with_history(info, name):
                         with closing(self.connect()) as db:
@@ -529,7 +536,8 @@ class Room:
                         reply = local_codex(f"아래 JSON은 사용자 작업의 참고 자료입니다.\n{context}\n\n{prompt}")
                     elif bot == "메인":
                         reply = team.run(prompt, context, local_codex, folders,
-                                         lambda *step: self.progress(turn, *step), allowed=allowed)
+                                         lambda *step: self.progress(turn, *step), allowed=allowed,
+                                         folder_data=folder_data)
                     else:
                         reply = team.direct(bot, prompt, context, local_codex, folders)
             except (RuntimeError, ValueError, OSError) as error:

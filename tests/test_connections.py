@@ -713,7 +713,7 @@ class ConnectionsTest(unittest.TestCase):
                     result = json.dumps({"tasks": [{"agent": "폴더봇", "instruction": "List folders"}]})
                 else:
                     self.assertNotIn("response_format", request)
-                    self.assertEqual(data["outcomes"][0]["result"][-1], "book-club-42")
+                    self.assertEqual(data["outcomes"][0]["result"], {"count": 1, "names": ["book-club-42"]})
                     result = "Summary" if data["goal"] == "List folders" else "종합"
             return {"choices": [{"message": {"content": result}}]}
 

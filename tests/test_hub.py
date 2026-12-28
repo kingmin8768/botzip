@@ -10,7 +10,7 @@ from http.server import ThreadingHTTPServer
 from unittest.mock import patch
 from uuid import uuid4
 
-from hub import Handler, Room, bind_hub
+from hub import Handler, Room, bind_hub, project_folders
 
 
 class RoomTest(unittest.TestCase):
@@ -167,14 +167,29 @@ class RoomTest(unittest.TestCase):
         self.assertEqual(self.room.history(), [])
         self.assertEqual(Room(self.project, self.db).history(room), self.room.history(room))
 
+    def test_folder_details_keep_display_text_and_omit_absolute_paths(self):
+        trusted = self.project / "docs"
+        (trusted / "one, two").mkdir(parents=True)
+        (self.project / ".hidden").mkdir()
+        project = {"primary": self.project, "trusted": [trusted], "reference": [self.project / "absent"]}
+        details = {}
+        text = project_folders(project, english=True, details=details)
+        self.assertEqual(text, project_folders(project, english=True))
+        self.assertIn("Top-level folders · 1\ndocs", text)
+        self.assertEqual(details, {"count": 1, "names": ["docs"],
+                                   "trusted": [{"folder": "docs", "count": 1, "names": ["one, two"]}],
+                                   "reference": [{"folder": "absent", "error": "Unable to read folder"}]})
+
     def test_room_invites_apply_to_direct_and_main(self):
         _, room = self.request("POST", "/api/rooms", {"project": 1, "name": "파일팀", "members": ["폴더봇"]})
         self.assertEqual(self.post("@코드봇 질문", room=room["id"])[0], 400)
         self.assertEqual(self.post("@폴더봇 목록", room=room["id"])[0], 200)
-        def plan(question, context, codex, folder, progress, *, allowed):
+        def plan(question, context, codex, folder, progress, *, allowed, folder_data):
             self.assertEqual(allowed, ["폴더봇"])
+            self.assertEqual(folder_data, {})
             progress("폴더봇", question, "running", "")
             result = folder()
+            self.assertEqual(folder_data, {"count": 0, "names": []})
             progress("폴더봇", question, "done", result)
             return result
         with patch.object(self.room.team, "run", side_effect=plan):
