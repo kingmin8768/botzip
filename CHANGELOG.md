@@ -1,5 +1,10 @@
 # Botzip releases
 
+## [0.2.0-beta.2](https://github.com/kingmin8768/botzip/releases/tag/v0.2.0-beta.2)
+
+- 채팅방이 준비된 뒤 입력창이 열립니다. 연결 화면에서 돌아오자마자 `@lead`를 입력하고 Enter를 눌렀을 때 자동완성 대신 줄이 바뀌던 문제를 고쳤습니다.
+- The composer now waits for the room to load. Pressing Enter after the first `@lead` completes the mention, even on a slow page load.
+
 ## [0.2.0-beta.1](https://github.com/kingmin8768/botzip/releases/tag/v0.2.0-beta.1)
 
 ### 첫 실행과 대화

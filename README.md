@@ -10,9 +10,9 @@
 </p>
 <p align="center">
   <a href="README.en.md">English</a> ·
-  <a href="https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.1/botzip-windows-x64.zip"><strong>Windows x64 다운로드</strong></a> ·
-  <a href="https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.1/botzip-source.zip">소스 ZIP</a> ·
-  <a href="https://github.com/kingmin8768/botzip/releases/tag/v0.2.0-beta.1">v0.2.0-beta.1</a> ·
+  <a href="https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.2/botzip-windows-x64.zip"><strong>Windows x64 다운로드</strong></a> ·
+  <a href="https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.2/botzip-source.zip">소스 ZIP</a> ·
+  <a href="https://github.com/kingmin8768/botzip/releases/tag/v0.2.0-beta.2">v0.2.0-beta.2</a> ·
   <a href="CONTRIBUTING.md">기여하기</a>
 </p>
 
@@ -67,7 +67,7 @@ Windows에서 소스를 실행할 때는 `py -3 hub.py --open`을 사용하세�
 
 1. 사용할 서버에서 대화 모델을 준비합니다. [Ollama](https://docs.ollama.com/api/openai-compatibility), [LM Studio](https://lmstudio.ai/docs/developer/openai-compat), [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) 중 하나를 켜세요.
 2. 단체방의 **연결**을 엽니다. 저장한 연결이 있다면 **연결 추가**를 누릅니다. 서버를 고르고 **이 PC의 모델 목록 불러오기**를 눌러 대화 모델을 선택합니다.
-3. **연결 확인 및 저장**은 실제 테스트 요청을 보냅니다. 성공하면 봇 이름과 역할을 적고 **봇 만들고 대화방에서 부르기**를 누르세요. 채팅에 채워진 이름 뒤에 질문을 입력합니다.
+3. **연결 확인 및 저장**은 실제 테스트 요청을 보냅니다. 성공하면 이름에 `서평봇`, 역할에 `독서 모임 이름을 추천합니다.`를 적고 **봇 만들고 대화방에서 부르기**를 누르세요. 입력창의 `@서평봇` 뒤에 `달빛 아래에서 책을 읽는 모임의 이름을 하나만 추천해 줘.`를 써서 보내 보세요.
 4. 업무 배정까지 맡기려면 **연결 설정 → 이 방의 @메인으로 사용**을 선택합니다. 처음에는 방에 폴더봇만 남기고 위 예시로 실제 폴더명과 종합 답변을 대조해 보세요.
 
 목록 조회는 토큰 없이 이 PC의 기본 포트(Ollama 11434, LM Studio 1234, llama.cpp 8080)에만 요청합니다. 다른 포트나 인증이 필요한 서버는 모델 ID를 직접 적고 **서버 주소와 인증 설정**에서 `http://127.0.0.1:8080/v1/chat/completions`와 같은 전체 주소와 필요한 키를 입력하세요. JSON Schema 옵션은 메인이 일을 배정할 때만 사용합니다. 서버가 지원하지 않으면 꺼 두세요. 일반 답변이 가능한 모델도 작업 배정에는 실패할 수 있습니다.

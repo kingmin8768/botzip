@@ -145,6 +145,32 @@ class CompareTests(unittest.TestCase):
                 server.shutdown()
 
     @unittest.skipUnless(os.getenv("BOTZIP_TEST_BROWSER") == "1", "opt-in Playwright Chromium test")
+    def test_first_mention_waits_for_the_composer_to_be_ready(self):
+        from playwright.sync_api import expect, sync_playwright
+
+        with bind_hub(0) as server, sync_playwright() as pw:
+            server.room = self.room
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            browser = pw.chromium.launch()
+            try:
+                page = browser.new_page()
+                page.route("**/app.js", lambda route: route.fulfill(body="", content_type="text/javascript"), times=1)
+                page.goto(f"http://127.0.0.1:{server.server_port}/?room=1")
+                message = page.locator("#body")
+                expect(message).to_be_visible()
+                self.assertFalse(message.is_editable())
+                self.assertEqual(page.locator("#mentions button:enabled").count(), 0)
+                page.reload(wait_until="commit")
+                message.fill("@lead", timeout=5000)
+                message.press("Enter")
+                expect(message).to_have_value("@메인 ")
+                expect(page.locator("#pick-team")).to_be_enabled()
+                self.assertEqual(self.room.history(), [])
+            finally:
+                browser.close()
+                server.shutdown()
+
+    @unittest.skipUnless(os.getenv("BOTZIP_TEST_BROWSER") == "1", "opt-in Playwright Chromium test")
     def test_english_is_opt_in_and_never_translates_drafts_or_saved_messages(self):
         from playwright.sync_api import expect, sync_playwright
 

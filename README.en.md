@@ -10,9 +10,9 @@
 </p>
 <p align="center">
   <a href="README.md">한국어</a> ·
-  <a href="https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.1/botzip-windows-x64.zip"><strong>Get Windows x64</strong></a> ·
-  <a href="https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.1/botzip-source.zip">Source ZIP</a> ·
-  <a href="https://github.com/kingmin8768/botzip/releases/tag/v0.2.0-beta.1">v0.2.0-beta.1</a> ·
+  <a href="https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.2/botzip-windows-x64.zip"><strong>Get Windows x64</strong></a> ·
+  <a href="https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.2/botzip-source.zip">Source ZIP</a> ·
+  <a href="https://github.com/kingmin8768/botzip/releases/tag/v0.2.0-beta.2">v0.2.0-beta.2</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
@@ -33,7 +33,7 @@ Botzip is a single-user messenger that runs on your computer. Invite local model
 
 ## Get your first result
 
-**Windows x64** · Extract the entire [Windows ZIP](https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.1/botzip-windows-x64.zip) and double-click **`start.cmd`** inside `botzip`. It includes Python and opens your browser. Keep the terminal open.
+**Windows x64** · Extract the entire [Windows ZIP](https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.2/botzip-windows-x64.zip) and double-click **`start.cmd`** inside `botzip`. It includes Python and opens your browser. Keep the terminal open.
 
 **macOS, Linux or a source checkout** · Use Python 3.10 or newer. No pip install or build step is needed for the core app. With the source ZIP, run just the last line from the folder containing `hub.py`. On Windows use `py -3 hub.py --open`.
 
@@ -65,7 +65,7 @@ A plain group message saves a note. Try `Book club → meets on → Saturday` an
 
 1. Start a chat model in [Ollama](https://docs.ollama.com/api/openai-compatibility), [LM Studio](https://lmstudio.ai/docs/developer/openai-compat) or [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md).
 2. Open **Connect** in a group room. If you already have a connection, choose **Add connection**. Pick the server and click **List models on this PC**. Select a chat model.
-3. **Verify and save** sends a real test request. Give the bot a name and role, then choose **Create bot and open chat**. Type your question after the prefilled handle.
+3. **Verify and save** sends a real test request. Try `BookBot` for the name and `Suggest names for book clubs.` for the role. Choose **Create bot and open chat**. After the prefilled `@BookBot`, type `Suggest one name for a group that reads by moonlight.` and send.
 4. For delegation, choose **Connection settings → Use as @메인 in this room**. Invite only the folder bot for a first test. Ask the lead to have `@폴더봇` list the top-level folders. Compare its summary with the actual folder names.
 
 Model discovery sends no tokens. It queries fixed loopback endpoints for Ollama (11434), LM Studio (1234) and llama.cpp (8080). For a custom port or authenticated endpoint, type the model ID and open **Server and credentials**. Enter the full URL, such as `http://127.0.0.1:8080/v1/chat/completions`, and any required key. The JSON Schema option only applies to task planning. Turn it off for servers that do not support structured output. A chat model can pass verification and still struggle to plan tasks.

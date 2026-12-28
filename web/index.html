@@ -85,11 +85,11 @@
           <a id="setup-link" data-connect href="/connect?room=1" hidden>연결 설정 열기</a>
           <div id="mention-list" role="listbox" aria-label="이 방의 팀원" hidden></div>
           <label for="body" class="sr">메시지</label>
-          <textarea id="body" rows="2" maxlength="4000" aria-autocomplete="list" aria-controls="mention-list" aria-describedby="codex-note" placeholder="메모를 쓰거나 @이름으로 팀원을 불러 보세요"></textarea>
+          <textarea id="body" readonly rows="2" maxlength="4000" aria-autocomplete="list" aria-controls="mention-list" aria-describedby="codex-note" placeholder="메모를 쓰거나 @이름으로 팀원을 불러 보세요"></textarea>
           <div class="compose-actions"><div class="mentions" id="mentions">
-            <button type="button" class="main-mention" data-mention="메인">@메인</button>
-            <button type="button" id="pick-team" aria-haspopup="dialog"><svg aria-hidden="true" class="icon"><use href="/icons.svg#team"></use></svg>팀원 선택</button>
-            <button type="button" id="pick-compare" aria-haspopup="dialog"><svg aria-hidden="true" class="icon"><use href="/icons.svg#compare"></use></svg><span>함께 묻기</span></button>
+            <button type="button" class="main-mention" data-mention="메인" disabled>@메인</button>
+            <button type="button" id="pick-team" aria-haspopup="dialog" disabled><svg aria-hidden="true" class="icon"><use href="/icons.svg#team"></use></svg>팀원 선택</button>
+            <button type="button" id="pick-compare" aria-haspopup="dialog" disabled><svg aria-hidden="true" class="icon"><use href="/icons.svg#compare"></use></svg><span>함께 묻기</span></button>
           </div><button type="submit" id="send" aria-label="메시지 보내기" title="메시지 보내기" disabled><svg aria-hidden="true" class="icon"><use href="/icons.svg#send"></use></svg></button></div>
         </form>
         <div class="foot"><span role="status" id="feedback"></span><span>Enter 전송　 Shift + Enter 줄바꿈</span></div>
