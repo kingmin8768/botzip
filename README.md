@@ -10,9 +10,9 @@
 </p>
 <p align="center">
   <a href="README.en.md">English</a> ·
-  <a href="https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.2/botzip-windows-x64.zip"><strong>Windows x64 다운로드</strong></a> ·
-  <a href="https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.2/botzip-source.zip">소스 ZIP</a> ·
-  <a href="https://github.com/kingmin8768/botzip/releases/tag/v0.2.0-beta.2">v0.2.0-beta.2</a> ·
+  <a href="#다운로드"><strong>Windows · macOS · Linux 다운로드</strong></a> ·
+  <a href="https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.3/botzip-source.zip">소스 ZIP</a> ·
+  <a href="https://github.com/kingmin8768/botzip/releases/tag/v0.2.0-beta.3">v0.2.0-beta.3</a> ·
   <a href="CONTRIBUTING.md">기여하기</a>
 </p>
 
@@ -33,11 +33,24 @@
 </p>
 </details>
 
-## 로그인 없이 첫 답변 받기
+## 다운로드
 
-**Windows x64**에서는 다운로드한 ZIP을 모두 풀고 `botzip` 폴더의 **`start.cmd`**를 더블클릭하세요. 브라우저가 자동으로 열립니다. 실행 중에는 터미널 창을 열어 두세요.
+내 컴퓨터에 맞는 파일을 골라 압축을 모두 푸세요. **Python이 들어 있습니다.** 브라우저가 열리면 봇집을 쓰는 동안 터미널 창을 열어 두세요.
 
-**macOS · Linux · 소스 실행**에는 Python 3.10 이상이 필요합니다. 별도 패키지 설치나 빌드는 없습니다. 소스 ZIP을 받았다면 `hub.py`가 있는 폴더에서 마지막 줄만 실행하세요.
+| 운영체제 | 다운로드 | `botzip` 폴더에서 실행 |
+| --- | --- | --- |
+| Windows | [x64](https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.3/botzip-windows-x64.zip) · [ARM64](https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.3/botzip-windows-arm64.zip) | **`start.cmd`** 더블클릭 |
+| macOS | [Apple Silicon](https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.3/botzip-macos-arm64.tar.gz) · [Intel](https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.3/botzip-macos-x64.tar.gz) | **`start.command`** 더블클릭 |
+| Linux (glibc) | [x64](https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.3/botzip-linux-x64.tar.gz) · [ARM64](https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.3/botzip-linux-arm64.tar.gz) | 터미널에서 **`sh start.sh`** |
+
+Windows는 **설정 → 시스템 → 정보 → 시스템 종류**, Mac은 **이 Mac에 관하여**에서 확인하세요. Linux에서 `uname -m` 결과가 `x86_64`면 x64, `aarch64`면 ARM64입니다. Linux 배포본은 Ubuntu, Debian 등 glibc 환경용입니다. Alpine에서는 Python 3.10 이상으로 소스를 실행하세요.
+
+Mac 배포본은 Apple 공증을 받지 않았습니다. 실행이 차단되면 보안 설정을 유지하고 [Apple 안내](https://support.apple.com/ko-kr/102445)를 확인하거나 [소스 ZIP](https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.3/botzip-source.zip)을 사용하세요.
+
+<details>
+<summary>Python 3.10 이상으로 소스 실행하기</summary>
+
+기본 기능에는 별도 패키지 설치나 빌드가 필요 없습니다. 소스 ZIP을 받았다면 `hub.py`가 있는 폴더에서 마지막 줄만 실행하세요. Windows에서는 `py -3 hub.py --open`을 사용합니다.
 
 ```sh
 git clone https://github.com/kingmin8768/botzip.git
@@ -45,11 +58,15 @@ cd botzip
 python3 hub.py --open
 ```
 
+</details>
+
+## 로그인 없이 첫 답변 받기
+
 1. 채팅 목록이 먼저 보이면 **프로젝트 대화방**을 엽니다. 빈 단체방에서 **독서 모임 메모 정리**를 누르세요.
 2. 예시 메모에 `- [ ] 책 반납하기`를 한 줄 추가하고 **보내기**를 누르세요. **할 일 정리**는 남은 일만, **링크 모음**은 중복을 뺀 주소만 보여줍니다. 두 도구 모두 이 PC에서 처리하며 링크를 열지 않습니다.
 3. **다시 묻기**로 내용을 바꾸거나 **Markdown 저장**으로 질문과 각 결과를 내려받습니다. 이미 메시지가 있는 방에서는 입력창 아래 **함께 묻기**로 시작하세요.
 
-Windows에서 소스를 실행할 때는 `py -3 hub.py --open`을 사용하세요. 브라우저가 뜨지 않으면 터미널에 표시된 주소를 엽니다. 종료는 `Ctrl+C`입니다. [직접 만든 HTTP 봇 연결하기](examples/README.md) · [데이터 보호](SECURITY.md) · [변경 기록](CHANGELOG.md)
+브라우저가 뜨지 않으면 터미널에 표시된 주소를 엽니다. 종료는 `Ctrl+C`입니다. [직접 만든 HTTP 봇 연결하기](examples/README.md) · [데이터 보호](SECURITY.md) · [변경 기록](CHANGELOG.md)
 
 ## 봇에게 질문하는 세 가지 방법
 
@@ -144,6 +161,8 @@ SQLite → 저장한다 → 대화 기록
 관계 데이터와 출처는 SQLite에 저장하고 탐색 화면은 로컬에 포함된 Cytoscape.js 3.35.0으로 그립니다. 자동 등록 문법은 한 줄의 명시적인 관계 선언입니다. 일반 대화를 임의의 사실로 확정하지 않습니다. [Cytoscape.js 원본](https://github.com/cytoscape/cytoscape.js) · [동봉 파일과 라이선스](web/vendor/PROVENANCE.md)
 
 ## 데이터와 검증
+
+컴퓨터마다 대화와 연결 설정을 따로 보관합니다. 기기 간 자동 동기화는 제공하지 않습니다.
 
 허브는 `127.0.0.1`에서 실행됩니다. 처음에는 8765번을 시도하고 사용 중이면 빈 포트를 고릅니다. 선택한 번호를 데이터 폴더의 `hub.port`에 저장합니다. 재실행할 때 이 포트가 사용 중이라면 이미 실행한 창이 있는지 확인하세요. `--port 0`을 주면 저장한 번호를 바꾸지 않고 임시 포트로 엽니다. 외부 앱의 수신함을 연결한 뒤에는 같은 포트를 유지하세요.
 

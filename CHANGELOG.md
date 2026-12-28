@@ -1,5 +1,12 @@
 # Botzip releases
 
+## [0.2.0-beta.3](https://github.com/kingmin8768/botzip/releases/tag/v0.2.0-beta.3)
+
+- Windows, macOS, Linux용 실행 패키지를 x64와 ARM64로 제공합니다. 대화와 글자봇 예제에 필요한 Python이 들어 있습니다.
+- **연결 → 내 기기**에서 Linux 워커를 선택할 수 있습니다. 원격 워커에는 OpenSSH와 Python 3.10 이상이 필요합니다.
+- Portable builds include CPython 3.14.11 for Windows, macOS and glibc Linux. The same browser UI and workspace format run on all six targets. Each computer keeps its own data.
+- Mac packages are not notarized. [Download the right build](README.en.md#download) or run from source.
+
 ## [0.2.0-beta.2](https://github.com/kingmin8768/botzip/releases/tag/v0.2.0-beta.2)
 
 - 채팅방이 준비된 뒤 입력창이 열립니다. 연결 화면에서 돌아오자마자 `@lead`를 입력하고 Enter를 눌렀을 때 자동완성 대신 줄이 바뀌던 문제를 고쳤습니다.

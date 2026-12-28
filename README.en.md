@@ -10,9 +10,9 @@
 </p>
 <p align="center">
   <a href="README.md">한국어</a> ·
-  <a href="https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.2/botzip-windows-x64.zip"><strong>Get Windows x64</strong></a> ·
-  <a href="https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.2/botzip-source.zip">Source ZIP</a> ·
-  <a href="https://github.com/kingmin8768/botzip/releases/tag/v0.2.0-beta.2">v0.2.0-beta.2</a> ·
+  <a href="#download"><strong>Download for Windows, macOS or Linux</strong></a> ·
+  <a href="https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.3/botzip-source.zip">Source ZIP</a> ·
+  <a href="https://github.com/kingmin8768/botzip/releases/tag/v0.2.0-beta.3">v0.2.0-beta.3</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
@@ -31,17 +31,34 @@ Botzip is a single-user messenger that runs on your computer. Invite local model
 </p>
 </details>
 
-## Get your first result
+## Download
 
-**Windows x64** · Extract the entire [Windows ZIP](https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.2/botzip-windows-x64.zip) and double-click **`start.cmd`** inside `botzip`. It includes Python and opens your browser. Keep the terminal open.
+Choose the package for your computer and extract the whole archive. **Python is included.** Keep the terminal open while you use Botzip.
 
-**macOS, Linux or a source checkout** · Use Python 3.10 or newer. No pip install or build step is needed for the core app. With the source ZIP, run just the last line from the folder containing `hub.py`. On Windows use `py -3 hub.py --open`.
+| System | Download | Start in the `botzip` folder |
+| --- | --- | --- |
+| Windows | [x64](https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.3/botzip-windows-x64.zip) · [ARM64](https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.3/botzip-windows-arm64.zip) | Double-click **`start.cmd`** |
+| macOS | [Apple Silicon](https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.3/botzip-macos-arm64.tar.gz) · [Intel](https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.3/botzip-macos-x64.tar.gz) | Double-click **`start.command`** |
+| Linux (glibc) | [x64](https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.3/botzip-linux-x64.tar.gz) · [ARM64](https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.3/botzip-linux-arm64.tar.gz) | Run **`sh start.sh`** in a terminal |
+
+On a Mac, check **About This Mac** for Apple silicon or Intel. On Linux, `uname -m` prints `x86_64` (x64) or `aarch64` (ARM64). The Linux downloads target glibc distributions such as Ubuntu and Debian. For Alpine, use the source with Python 3.10+.
+
+The Mac downloads are not notarized by Apple. If macOS blocks a launcher, see [Apple’s guidance](https://support.apple.com/en-us/102445) or use the [source ZIP](https://github.com/kingmin8768/botzip/releases/download/v0.2.0-beta.3/botzip-source.zip). Keep system protections enabled.
+
+<details>
+<summary>Run from source with Python 3.10+</summary>
+
+No pip install or build step is needed for the core app. From the source ZIP, run only the last line in the folder containing `hub.py`. On Windows use `py -3 hub.py --open`.
 
 ```sh
 git clone https://github.com/kingmin8768/botzip.git
 cd botzip
 python3 hub.py --open
 ```
+
+</details>
+
+## Get your first result
 
 1. Choose **English** next to the logo in the chat list. Open **프로젝트 대화방** if you see the list first. The language switch preserves your drafts, saved messages, room names and bot handles. Some server errors and integration prompts are still in Korean.
 2. In an empty group chat, choose **Organize book club notes**. Add a line such as `- [ ] Return books` and press **Send message**. The **To-do list** and **Links** tools run on this computer. The links are never opened.
@@ -77,6 +94,8 @@ Model discovery sends no tokens. It queries fixed loopback endpoints for Ollama 
 - Guides in Korean cover [CLI subscriptions](docs/subscriptions.md), [MCP tools](docs/outbound-mcp.md), [devices](docs/devices.md), [the local inbox](docs/local-bridge.md) and [relays](docs/agent-relay.md). For optional packages such as Google Sheets and the managed dots integration, use the source with a full Python installation. Managed dots requires Python 3.11+.
 
 ## Your data
+
+Each computer keeps its own conversations and connections. Botzip does not sync them automatically.
 
 Botzip listens on `127.0.0.1`. It tries 8765 on first launch and remembers the chosen port for that workspace. If that port is busy, check whether the hub is already running. `--port 0` selects a temporary port. Keep the same port for paired clients.
 

@@ -21,7 +21,7 @@ Read the [community guidelines](CODE_OF_CONDUCT.md) and the [messenger design gu
 | Connecting an existing bot | `connections.py` manages accounts, bots and routing. Adapters live in `subscription.py`, `outbound_mcp.py`, `outbound_http.py` and `devices.py`. |
 | Receiving work from Botzip | `bridge.py` and `bridge_stdio.py` implement the inbox. `agent_relay.py`, `managed_relay.py` and `dots_runtime.py` handle optional integrations. |
 | Browser UI | `web/app.js` handles chat, `web/connect.js` handles setup and `web/graph.js` handles evidence. Add UI labels to `web/locale.js`. Keep user content, names and model replies out of the translation table. |
-| Packaging | `scripts/package.py` builds archives from a committed tree. See the [release checklist](docs/release.md). |
+| Packaging | `scripts/package.py` packages a committed tree. `scripts/check_portable.py` runs the bundled launchers on the matching OS and CPU. See the [release checklist](docs/release.md). |
 | Tests | `tests/test_*.py` follows the module names. Use temporary directories, synthetic data and loopback services. |
 
 For a new service, try an HTTP adapter or MCP tool first. A bot that can accept an instruction and return text often needs no changes to the hub. For routing changes, test direct messages, delegated tasks and a room where the bot was never invited.

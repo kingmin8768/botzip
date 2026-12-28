@@ -27,7 +27,7 @@ Use a new room with fictional content for the first test. Review executables, in
 - The language switch stores only the language choice in browser local storage. The chosen default port is recorded in `hub.port` under the workspace data directory. Paired apps rely on that port.
 
 - Keep the entire data directory private. The default is `~/.botzip/<project-hash>/`. SQLite stores messages, results, evidence, file paths and connection metadata without application-level database encryption. Backups need the same protection.
-- Saved API tokens use Windows user protection or the available macOS Keychain / Linux Secret Service. A session-only key may need re-entry after restart. CLI logins are managed by their respective tools.
+- Saved API tokens use Windows user protection or the available macOS Keychain / Linux Secret Service. On Linux this requires `secret-tool`, `gdbus` and an unlocked default Secret Service collection. When no supported vault is available, re-enter the session-only key after restart. CLI logins are managed by their respective tools.
 - **The managed dots bridge stores generated owner, API and storage keys in plaintext in `dots/bridge.toml`.** Keep that file, service account JSON, MCP pairing JSON and any custom runner profiles outside the repository.
 - Disconnecting a paired bot revokes the inbox key. It does not erase previous messages, managed relay settings or credentials stored separately, or revoke access at a provider. Revoke provider permissions and rotate any exposed credentials at their source. Check external jobs before retrying a timed-out request.
 
