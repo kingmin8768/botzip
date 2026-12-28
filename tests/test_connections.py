@@ -685,3 +685,38 @@ class ConnectionsTest(unittest.TestCase):
             self.send("메인", "자료 확인")
             self.assertEqual(call.call_count, 3)
             self.assertIn("답변 완료", self.room.history()[-1]["reply"])
+
+    def test_english_delegation_is_per_request_and_skips_a_missing_cli(self):
+        self.room.codex = []
+        spec = {"kind": "openai", "url": "http://127.0.0.1:8080/v1/chat/completions",
+                "model": "local", "structured_plans": True}
+        prompts = []
+
+        def model(config, request, token):
+            system, user = request["messages"]
+            data = json.loads(user["content"])
+            if config.get("probe"):
+                result = re.search(r"BOTZIP-[0-9a-f]+", data["instruction"])[0]
+            else:
+                prompts.append(system["content"])
+                if "specialists" in data:
+                    agents = request["response_format"]["json_schema"]["schema"]["properties"]["tasks"]
+                    self.assertEqual(agents["items"]["properties"]["agent"]["enum"], ["폴더봇"])
+                    result = json.dumps({"tasks": [{"agent": "폴더봇", "instruction": "List folders"}]})
+                else:
+                    self.assertNotIn("response_format", request)
+                    result = "Summary" if data["goal"] == "List folders" else "종합"
+            return {"choices": [{"message": {"content": result}}]}
+
+        with patch("team._http", side_effect=model):
+            conn = self.create(spec)
+            with closing(self.room.connect()) as db, db:
+                self.registry.set_main(db, {"room": 1, "id": conn["id"]})
+            self.room.send({"body": "@메인 List folders", "language": "en", "token": str(uuid4())})
+            self.send("메인", "폴더 확인")
+        english, korean = self.room.history()
+        self.assertEqual((english.get("summary"), korean.get("summary")), ("Summary", "종합"))
+        self.assertIn("Task results", english["reply"])
+        self.assertIn("전문가별 작업 결과", korean["reply"])
+        self.assertIn("English", prompts[1])
+        self.assertEqual(prompts[-2:], [team.PLAN, team.SYNTHESIZE])

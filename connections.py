@@ -239,6 +239,8 @@ class Connections:
             return devices.call_device({k: spec[k] for k in ("kind","name","role","host","project","action","platform")
                                         if k in spec}, question, context)
         prompt = f"당신은 @{spec['name']}입니다. 맡은 역할: {spec['role']}\n"
+        if spec.get("_english"):
+            prompt = f"You are @{spec['name']}. Your role is {spec['role']}. Reply in English.\n"
         data = {"agent": spec["name"], "role": spec["role"], "instruction": question, "context": context}
         if kind == "mcp":
             endpoint = {key: spec[key] for key in ("kind", "local", "url", "tool", "field", "args") if key in spec}

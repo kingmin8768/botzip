@@ -97,6 +97,7 @@
   }
 
   function automatic(name) {
+    if (name === codeBot && !room?.codex) return false;
     const member = workspace?.team.find(m => m.name === name);
     return available(name) && member?.kind !== "manual" &&
       (member?.kind !== "paired" || member.relay_projects?.includes(project?.id));

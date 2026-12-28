@@ -273,10 +273,11 @@ class Room:
                 tasks = steps.get(r["id"], [])
                 if r["bot"] == "메인" and tasks and r["reply"]:
                     # Keep the full reply for copy and citation. The chat shows the tasks separately.
-                    heading = "전문가별 작업 결과\n" if r["status"] == "done" else ""
-                    suffix = "\n\n" + heading + task_evidence(tasks)
-                    if r["reply"].endswith(suffix):
-                        record["summary"] = r["reply"].removesuffix(suffix)
+                    for english in (False, True):
+                        suffix = task_evidence(tasks, english)
+                        if r["reply"].endswith(suffix):
+                            record["summary"] = r["reply"].removesuffix(suffix)
+                            break
                 turns.append({**record, "evidence": json.loads(r["evidence"]), "tasks": tasks})
             return turns
 
@@ -354,7 +355,7 @@ class Room:
         def dispatch(member, question, context):
             return self.run_connected(member, question, context, root, room_id, None, [])
 
-        team = self.team.with_connections(specialists, dispatch)
+        team = self.team.with_connections(specialists, dispatch, english=english)
 
         def invoke(name, _):
             if name in LOCAL_TOOLS:
@@ -436,6 +437,7 @@ class Room:
                     if member["kind"] == "paired" and dm:
                         member.update(relay_room=dm, timeout_seconds=RELAY_TIMEOUT)
             allowed = [n for n in channel["members"] if n in directory and
+                       (n != CODEX or self.codex) and
                        (directory[n]["kind"] not in ("manual","paired") or directory[n].get("relay_room"))]
             if bot == "메인" and not allowed:
                 raise Problem(400, "메인이 일을 맡길 수 있는 연결된 참여자를 방에 초대하세요.")
@@ -519,7 +521,7 @@ class Room:
                         return self.run_connected(member, instruction, info, Path(project["primary"]), room_id,
                                                   turn if bot == "메인" else None, evidence)
 
-                    team = self.team.with_connections(specialists, dispatch)
+                    team = self.team.with_connections(specialists, dispatch, english=english)
                     if coordinator is not None:
                         team = team.with_coordinator(lambda system, data: self.connections.coordinate(
                             coordinator, system, data, Path(project["primary"])))
