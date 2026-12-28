@@ -69,6 +69,7 @@
       presetLocalServer = "";
       presetTool = "";
       $("create-form").reset();
+      $("server-settings").open = true;
       resetModels();
       drawServers(servers);
       if (!servers.some(s => s.installed)) $("mcp-source").value = "remote";
@@ -91,6 +92,9 @@
   function resetModels() {
     $("preset-help").textContent = $("model-status").textContent = "";
     $("model-options").hidden = true;
+    $("manual-model").hidden = false;
+    try { $("server-host").textContent = new URL($("endpoint").value).host; }
+    catch { $("server-host").textContent = ""; }
     $("available-models").replaceChildren();
     $("list-models").hidden = !modelSource();
     $("structured-plans").checked = Boolean(modelSource());
@@ -108,6 +112,7 @@
         return;
       }
       $("endpoint").value = example ? exampleURL : api + "/chat/completions";
+      $("server-settings").open = !example && !localModels[name];
       resetModels();
       $("method-title").textContent = name + ui(" 연결");
       if (example) {
@@ -121,6 +126,7 @@
     };
   }
 
+  $("server-settings").addEventListener("invalid", () => { $("server-settings").open = true; }, true);
   $("endpoint").oninput = () => {
     $("token").value = "";
     $("method-title").textContent = methods[activeMethod][0] + ui(" 연결");
@@ -130,13 +136,17 @@
     const provider = modelSource();
     if (!provider) return;
     $("model-options").hidden = true;
+    $("manual-model").hidden = false;
     const {models} = await request("/models", {room, provider});
     if (!models.length) throw Error(provider + ui("에 대화 모델을 준비한 뒤 다시 불러오세요."));
-    $("available-models").replaceChildren(new Option(ui("모델 선택"), ""), ...models.map(id => new Option(id, id)));
+    $("available-models").replaceChildren(new Option(ui("모델 선택 또는 직접 입력"), ""), ...models.map(id => new Option(id, id)));
     $("model-options").hidden = false;
     $("model-status").textContent = models.length + ui("개를 찾았어요. 대화가 가능한 모델을 고르세요.");
   });
-  $("available-models").onchange = () => { $("model").value = $("available-models").value; };
+  $("available-models").onchange = () => {
+    $("model").value = $("available-models").value;
+    $("manual-model").hidden = Boolean($("model").value);
+  };
   $("model").oninput = () => { $("available-models").value = $("model").value; };
 
   const agentPresets = {
@@ -281,6 +291,7 @@
         buttonLabel: ui("모델 API(dots-bridge)로 연결"),
         apply: () => {
           $("endpoint").value = "http://127.0.0.1:8766/v1/chat/completions";
+          resetModels();
           $("model").value = "dots";
           $("model-timeout").value = "660";
         }

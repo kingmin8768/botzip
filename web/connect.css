@@ -94,7 +94,12 @@
 #quick-start h2 { margin:0; color:var(--strong); }
 #presets { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
 #presets .secondary { min-height:42px; border-color:#c6e5dc; }
-#list-models { margin:6px 0; }
+#list-models { margin:14px 0 0; }
+#server-settings { margin:16px 0; border-block:1px solid var(--line); }
+#server-settings[open] { padding-bottom:16px; }
+#server-settings summary { flex-wrap:wrap; padding:12px 0; font-size:14px; }
+#server-host { color:var(--strong); font-weight:500; overflow-wrap:anywhere; }
+#server-settings label[for=endpoint] { margin-top:2px; }
 #preset-help { font-size:14px; line-height:1.65; }
 #methods button,#passive-methods button { display:flex; align-items:center; text-align:left; gap:14px; min-width:0; min-height:76px; border:0; border-bottom:1px solid var(--line); padding:13px 12px; background:white; color:var(--ink); }
 #methods button:hover,#passive-methods button:hover { background:var(--paper); }

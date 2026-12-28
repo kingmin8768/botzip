@@ -197,6 +197,8 @@ window.BotzipLocale = (() => {
     "구독 계정으로 선택한 CLI를 실행합니다. 특정 봇을 부르려면 그 봇을 대상으로 설정한 실행기를 선택하세요.": "This runs the selected CLI with your subscription. To reach a specific bot, choose a runner configured for that bot.",
     "요청을 받을 전체 URL": "Full request URL",
     "이 PC의 모델 목록 불러오기": "List models on this PC",
+    "모델 선택 또는 직접 입력": "Choose a model or enter an ID",
+    "서버 주소와 인증 설정": "Server and credentials",
     "사용할 대화 모델": "Select a chat model",
     "모델 ID": "Model ID",
     "응답 대기 시간(초)": "Timeout in seconds",

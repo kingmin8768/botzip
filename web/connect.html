@@ -246,11 +246,6 @@
               <p id="runner-help" class="hint"></p>
               <p class="hint">구독 계정으로 선택한 CLI를 실행합니다. 특정 봇을 부르려면 그 봇을 대상으로 설정한 실행기를 선택하세요.</p>
             </fieldset>
-            <fieldset data-kinds="openai http">
-              <label for="endpoint">요청을 받을 전체 URL</label>
-              <input type="url" id="endpoint" required maxlength="2048" spellcheck="false">
-              <p id="endpoint-help" class="hint"></p>
-            </fieldset>
             <fieldset data-kinds="openai">
               <button type="button" class="secondary" id="list-models" hidden>이 PC의 모델 목록 불러오기</button>
               <p class="feedback" role="status" id="model-status"></p>
@@ -258,17 +253,27 @@
                 <label for="available-models">사용할 대화 모델</label>
                 <select id="available-models"></select>
               </div>
-              <label for="model">모델 ID</label><input id="model" required maxlength="200">
-              <label for="model-timeout">응답 대기 시간(초) <small>선택</small></label>
-              <input type="number" id="model-timeout" min="1" max="660" step="1" placeholder="30">
-              <label class="check"><input type="checkbox" id="structured-plans"> @메인 업무 배정에 JSON Schema 사용</label>
-              <p class="hint">구조화된 출력을 지원하는 서버에서만 켜세요. 일반 대화에는 적용되지 않아요.</p>
+              <div id="manual-model">
+                <label for="model">모델 ID</label><input id="model" required maxlength="200">
+              </div>
             </fieldset>
-            <fieldset data-kinds="openai http">
-              <label for="token">Bearer 토큰 <small>선택</small></label>
-              <input type="password" id="token" autocomplete="new-password" spellcheck="false">
-              <p class="hint storage"></p>
-            </fieldset>
+            <details id="server-settings" data-kinds="openai http" open>
+              <summary>서버 주소와 인증 설정 <small id="server-host"></small></summary>
+              <fieldset data-kinds="openai http">
+                <label for="endpoint">요청을 받을 전체 URL</label>
+                <input type="url" id="endpoint" required maxlength="2048" spellcheck="false">
+                <p id="endpoint-help" class="hint"></p>
+                <label for="token">Bearer 토큰 <small>선택</small></label>
+                <input type="password" id="token" autocomplete="new-password" spellcheck="false">
+                <p class="hint storage"></p>
+              </fieldset>
+              <fieldset data-kinds="openai">
+                <label for="model-timeout">응답 대기 시간(초) <small>선택</small></label>
+                <input type="number" id="model-timeout" min="1" max="660" step="1" placeholder="30">
+                <label class="check"><input type="checkbox" id="structured-plans"> @메인 업무 배정에 JSON Schema 사용</label>
+                <p class="hint">구조화된 출력을 지원하는 서버에서만 켜세요. 일반 대화에는 적용되지 않아요.</p>
+              </fieldset>
+            </details>
             <fieldset data-kinds="paired manual">
               <label for="service">원래 서비스 또는 앱 이름 <small>선택</small></label>
               <input id="service" maxlength="80">
