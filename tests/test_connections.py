@@ -16,6 +16,7 @@ from uuid import uuid4
 import bridge
 import connections
 from hub import Handler, Problem, Room
+import team
 import workspace
 
 
@@ -97,9 +98,11 @@ class ConnectionsTest(unittest.TestCase):
                 page.goto(f"http://127.0.0.1:{server.server_port}/connect?room=1")
                 page.get_by_role("button", name="Ollama").click()
                 self.assertEqual(requests, [])
+                expect(page.locator("#structured-plans")).to_be_checked()
                 page.locator("#token").fill("test-value")
                 page.locator("#endpoint").fill("https://different.example/v1/chat/completions")
                 expect(page.locator("#token")).to_have_value("")
+                expect(page.locator("#structured-plans")).not_to_be_checked()
                 expect(page.locator("#list-models")).to_be_hidden()
                 page.locator("#back-methods").click()
                 page.get_by_role("button", name="Ollama").click()
@@ -511,6 +514,21 @@ class ConnectionsTest(unittest.TestCase):
         with closing(self.room.connect()) as db:
             self.assertEqual(self.registry.describe(db, 1, True)["connections"], [])
 
+    def test_model_probe_has_one_field_and_never_accepts_a_prompt_echo(self):
+        spec = {"kind": "openai", "url": "http://127.0.0.1:8080/v1/chat/completions", "model": "test"}
+
+        def small_model(config, system, payload, codex, token):
+            if set(payload) != {"instruction"}:
+                return json.dumps(payload)
+            return re.fullmatch("Reply with only this code: (BOTZIP-[0-9a-f]+)", payload["instruction"])[1]
+
+        with patch("team._answer", side_effect=lambda c, s, data, *args: data["instruction"]):
+            with self.assertRaisesRegex(ValueError, "확인 문자열"):
+                self.create(spec)
+        with patch("team._answer", side_effect=small_model) as call:
+            self.assertEqual(self.create(spec)["status"], "verified")
+            call.assert_called_once()
+
     def test_paired_replies_are_scoped_and_revoke_invalidates_token(self):
         c=self.create({"kind":"paired","service":"내 에이전트"})
         entry=next(iter(c["config"]["mcpServers"].values()))
@@ -615,11 +633,13 @@ class ConnectionsTest(unittest.TestCase):
     def test_room_main_uses_selected_model_for_plan_and_summary(self):
         spec={"kind":"openai","url":"https://example.org/v1/chat/completions","model":"model"}
         def model(config,system,payload,codex,token):
-            text=payload["instruction"]
-            if "확인 문자열" in text:
-                return re.search(r"BOTZIP-[0-9a-f]+", text).group()
-            if '"tasks"' in text:
+            if config.get("probe"):
+                return re.search(r"BOTZIP-[0-9a-f]+", payload["instruction"]).group()
+            if system == team.PLAN:
+                self.assertEqual(payload["goal"], "이 방의 폴더를 확인해줘")
                 return json.dumps({"tasks":[{"agent":"폴더봇","instruction":"목록"}]})
+            self.assertEqual(system, team.SYNTHESIZE)
+            self.assertEqual(payload["outcomes"][0]["status"], "done")
             return "종합 완료"
         with patch("team._answer",side_effect=model) as call:
             c=self.create(spec)
@@ -628,3 +648,33 @@ class ConnectionsTest(unittest.TestCase):
             self.send("메인","이 방의 폴더를 확인해줘")
             self.assertIn("종합 완료",self.room.history()[0]["reply"])
             self.assertEqual(call.call_count,3)
+
+    def test_structured_plan_only_constrains_the_invited_workers_and_only_during_planning(self):
+        spec = {"kind": "openai", "url": "http://127.0.0.1:8080/v1/chat/completions",
+                "model": "local", "structured_plans": True}
+        with self.assertRaises(ValueError):
+            self.create({**spec, "structured_plans": "yes"})
+
+        def model(config, request, token):
+            system, user = request["messages"]
+            payload = json.loads(user["content"])
+            if system["content"] == team.PLAN:
+                schema = request["response_format"]["json_schema"]["schema"]
+                tasks = schema["properties"]["tasks"]
+                self.assertEqual(tasks["maxItems"], 1)
+                self.assertEqual(tasks["items"]["properties"]["agent"]["enum"], ["폴더봇"])
+                content = json.dumps({"tasks": [{"agent": "폴더봇", "instruction": "폴더 목록"}]})
+            else:
+                self.assertNotIn("response_format", request)
+                content = ("답변 완료" if "outcomes" in payload else
+                           re.search(r"BOTZIP-[0-9a-f]+", payload["instruction"])[0])
+            return {"choices": [{"message": {"content": content}}]}
+
+        with patch("team._http", side_effect=model) as call:
+            conn = self.create(spec)
+            with closing(self.room.connect()) as db, db:
+                workspace.save_room(db, {"id":1, "project":1, "name":"실험", "members":["폴더봇"]}, {"폴더봇"})
+                self.registry.set_main(db, {"room": 1, "id": conn["id"]})
+            self.send("메인", "자료 확인")
+            self.assertEqual(call.call_count, 3)
+            self.assertIn("답변 완료", self.room.history()[-1]["reply"])

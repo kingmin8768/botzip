@@ -1,14 +1,15 @@
 "use strict";
 
 (() => {
+  const {t:ui, english} = window.BotzipLocale;
   const $ = id => document.getElementById(id);
   const room = Number(new URLSearchParams(location.search).get("room") ?? 1);
   const roomURL = "/?room=" + room;
   const base = "/api/connections";
   const statuses = {
-    verified:"연결 확인됨", manual:"사용자 전달", awaiting_pair:"외부 앱 연결 대기",
-    paired:"수신함 연결됨", key_required:"토큰 입력 필요", disconnected:"연결 해제됨",
-    automatic:"자동 호출 사용 중", offline:"자동 실행 대상 사용 불가"
+    verified:ui("연결 확인됨"), manual:ui("사용자 전달"), awaiting_pair:ui("외부 앱 연결 대기"),
+    paired:ui("수신함 연결됨"), key_required:ui("토큰 입력 필요"), disconnected:ui("연결 해제됨"),
+    automatic:ui("자동 호출 사용 중"), offline:ui("자동 실행 대상 사용 불가")
   };
   const privateConfigs = new Map();
   let connections = [], runners = [], selectedId = null, busy = false, revision = 0, timer;
@@ -18,13 +19,13 @@
   let activeMethod = "mcp", editingMethod = false;
   let servers = [], discovery = null, newTargetFor = null, presetLocalServer = "", presetTool = "";
   const methods = {
-    subscription:["구독 계정", "이 PC에 로그인한 CLI 계정 사용", "terminal"],
-    mcp:["기존 봇", "MCP 도구로 봇을 직접 호출", "plug"],
-    http:["봇 API", "봇의 HTTP 게이트웨이에 요청", "link"],
-    openai:["모델 API", "API 키와 모델 ID로 연결", "braces"],
-    device:["내 기기", "Mac 또는 Windows에서 작업 실행", "monitor"],
-    paired:["외부 앱 수신함", "연결한 앱이 요청을 가져가서 회신", "chat"],
-    manual:["사용자 전달", "원래 대화에 요청과 답변을 직접 전달", "letter"]
+    subscription:[ui("구독 계정"), ui("이 PC에 로그인한 CLI 계정 사용"), "terminal"],
+    mcp:[ui("기존 봇"), ui("MCP 도구로 봇을 직접 호출"), "plug"],
+    http:[ui("봇 API"), ui("봇의 HTTP 게이트웨이에 요청"), "link"],
+    openai:[ui("모델 API"), ui("API 키와 모델 ID로 연결"), "braces"],
+    device:[ui("내 기기"), ui("Mac 또는 Windows에서 작업 실행"), "monitor"],
+    paired:[ui("외부 앱 수신함"), ui("연결한 앱이 요청을 가져가서 회신"), "chat"],
+    manual:[ui("사용자 전달"), ui("원래 대화에 요청과 답변을 직접 전달"), "letter"]
   };
   const targetKinds = ["mcp", "http", "subscription"];
   const selected = () => connections.find(c => c.id === selectedId);
@@ -92,6 +93,7 @@
     $("model-options").hidden = true;
     $("available-models").replaceChildren();
     $("list-models").hidden = !modelSource();
+    $("structured-plans").checked = Boolean(modelSource());
   }
 
   for (const button of document.querySelectorAll("[data-preset]")) {
@@ -102,51 +104,51 @@
       $("label").value = name;
       const api = name === "OpenAI" ? "https://api.openai.com/v1" : localModels[name];
       if (!example && !api) {
-        $("preset-help").textContent = "로컬 모델 설정을 불러올 수 없습니다. 봇집을 다시 시작하세요.";
+        $("preset-help").textContent = ui("로컬 모델 설정을 불러올 수 없습니다. 봇집을 다시 시작하세요.");
         return;
       }
       $("endpoint").value = example ? exampleURL : api + "/chat/completions";
       resetModels();
-      $("method-title").textContent = name + " 연결";
+      $("method-title").textContent = name + ui(" 연결");
       if (example) {
-        $("preset-help").textContent = "Windows는 examples 폴더의 word_count.cmd를 여세요. macOS와 Linux는 새 터미널에서 python3 examples/word_count.py 를 실행하세요. 토큰은 비워 두세요.";
+        $("preset-help").textContent = ui("Windows는 examples 폴더의 word_count.cmd를 여세요. macOS와 Linux는 새 터미널에서 python3 examples/word_count.py 를 실행하세요. 토큰은 비워 두세요.");
       } else if (localModels[name]) {
-        $("preset-help").textContent = name + "의 로컬 서버를 켠 뒤 모델 목록을 불러오세요. 목록 조회에는 토큰을 보내지 않아요. 서버가 인증을 요구하면 모델 ID를 직접 입력하세요.";
+        $("preset-help").textContent = name + ui("의 로컬 서버를 켠 뒤 모델 목록을 불러오세요. 목록 조회에는 토큰을 보내지 않아요. 서버가 인증을 요구하면 모델 ID를 직접 입력하세요.");
         $("model-timeout").value = "120";
       } else {
-        $("preset-help").textContent = "Chat Completions를 지원하는 모델 ID와 API 키가 필요해요. 키는 아래 Bearer 토큰 칸에 입력하세요.";
+        $("preset-help").textContent = ui("Chat Completions를 지원하는 모델 ID와 API 키가 필요해요. 키는 아래 Bearer 토큰 칸에 입력하세요.");
       }
     };
   }
 
   $("endpoint").oninput = () => {
     $("token").value = "";
-    $("method-title").textContent = methods[activeMethod][0] + " 연결";
+    $("method-title").textContent = methods[activeMethod][0] + ui(" 연결");
     resetModels();
   };
-  $("list-models").onclick = () => run("model-status", "모델 목록을 확인하고 있어요…", async () => {
+  $("list-models").onclick = () => run("model-status", ui("모델 목록을 확인하고 있어요…"), async () => {
     const provider = modelSource();
     if (!provider) return;
     $("model-options").hidden = true;
     const {models} = await request("/models", {room, provider});
-    if (!models.length) throw Error(provider + "에 대화 모델을 준비한 뒤 다시 불러오세요.");
-    $("available-models").replaceChildren(new Option("모델 선택", ""), ...models.map(id => new Option(id, id)));
+    if (!models.length) throw Error(provider + ui("에 대화 모델을 준비한 뒤 다시 불러오세요."));
+    $("available-models").replaceChildren(new Option(ui("모델 선택"), ""), ...models.map(id => new Option(id, id)));
     $("model-options").hidden = false;
-    $("model-status").textContent = models.length + "개를 찾았어요. 대화가 가능한 모델을 고르세요.";
+    $("model-status").textContent = models.length + ui("개를 찾았어요. 대화가 가능한 모델을 고르세요.");
   });
   $("available-models").onchange = () => { $("model").value = $("available-models").value; };
   $("model").oninput = () => { $("available-models").value = $("model").value; };
 
   const agentPresets = {
     "피클": {
-      route: "피클에서 비공개 Google 시트를 읽고 답을 기록하는 예약 작업이 가능한지 먼저 확인하세요. @메인은 배정 후 최대 15분 기다립니다.",
+      route: ui("피클에서 비공개 Google 시트를 읽고 답을 기록하는 예약 작업이 가능한지 먼저 확인하세요. @메인은 배정 후 최대 15분 기다립니다."),
       bridge: {
-        prefix: "참고 오픈소스 브리지: ",
+        prefix: ui("참고 오픈소스 브리지: "),
         links: [
           { text: "DeclanJeon/pickle-bridge", url: "https://github.com/DeclanJeon/pickle-bridge" },
           { text: "techinpark/pickle-desk", url: "https://github.com/techinpark/pickle-desk" }
         ],
-        suffix: " (구글 시트 우편함 방식)"
+        suffix: ui(" (구글 시트 우편함 방식)")
       },
       direct: null,
       prompt: [
@@ -158,18 +160,18 @@
       ].join("\n")
     },
     "Muse": {
-      route: "계정이 예약 작업으로 전용 시트를 처리할 수 있으면 내장 연결을 사용하세요. Windows에서는 muse4ai의 HTTP MCP를 사용할 수 있습니다.",
+      route: ui("계정이 예약 작업으로 전용 시트를 처리할 수 있으면 내장 연결을 사용하세요. Windows에서는 muse4ai의 HTTP MCP를 사용할 수 있습니다."),
       bridge: {
-        prefix: "참고 오픈소스 브리지: ",
+        prefix: ui("참고 오픈소스 브리지: "),
         links: [
           { text: "andrew-babo/muse4ai", url: "https://github.com/andrew-babo/muse4ai" },
           { text: "usedhonda/muse-agent-bridge", url: "https://github.com/usedhonda/muse-agent-bridge" }
         ],
-        suffix: " (비공식 · 약관 확인 필요)"
+        suffix: ui(" (비공식 · 약관 확인 필요)")
       },
       direct: {
         method: "mcp",
-        buttonLabel: "기존 봇(MCP·muse4ai)으로 연결",
+        buttonLabel: ui("기존 봇(MCP·muse4ai)으로 연결"),
         apply: () => {
           presetTool = "muse_chat";
           $("mcp-source").value = "remote";
@@ -185,7 +187,7 @@
       ].join("\n")
     },
     "vooy": {
-      route: "전용 외부 호출 브리지는 확인되지 않았습니다. Recipe Studio의 사용자 원격 MCP 연결이나 전용 작업함(시트) 예약 읽기·쓰기 가능 여부를 먼저 확인하세요.",
+      route: ui("전용 외부 호출 브리지는 확인되지 않았습니다. Recipe Studio의 사용자 원격 MCP 연결이나 전용 작업함(시트) 예약 읽기·쓰기 가능 여부를 먼저 확인하세요."),
       bridge: null,
       direct: null,
       prompt: [
@@ -195,7 +197,7 @@
       ].join("\n")
     },
     "키링": {
-      route: "반복 작업은 지원하지만 전용 외부 호출 API·브리지는 확인되지 않았습니다. 작업함(시트) 자동 쓰기 가능 여부를 확인하거나 사용자 전달 방식으로 연결하세요.",
+      route: ui("반복 작업은 지원하지만 전용 외부 호출 API·브리지는 확인되지 않았습니다. 작업함(시트) 자동 쓰기 가능 여부를 확인하거나 사용자 전달 방식으로 연결하세요."),
       bridge: null,
       direct: null,
       prompt: [
@@ -205,13 +207,13 @@
       ].join("\n")
     },
     "Cue": {
-      route: "공식 Manus v2 API(agent_relay.py cue)로 기존 Cue 에이전트의 메인 작업 ID에 직접 메시지를 보내고 구조화된 답변을 받습니다.",
+      route: ui("공식 Manus v2 API(agent_relay.py cue)로 기존 Cue 에이전트의 메인 작업 ID에 직접 메시지를 보내고 구조화된 답변을 받습니다."),
       bridge: {
-        prefix: "참고 CLI: ",
+        prefix: ui("참고 CLI: "),
         links: [
           { text: "juan-xin-cai/manus-cli", url: "https://github.com/juan-xin-cai/manus-cli" }
         ],
-        suffix: " (봇집 기본은 내장 agent_relay.py cue 권장)"
+        suffix: ui(" (봇집 기본은 내장 agent_relay.py cue 권장)")
       },
       direct: null,
       prompt: [
@@ -221,13 +223,13 @@
       ].join("\n")
     },
     "Instinct": {
-      route: "외부 호출용 공식 API·전용 Windows 브리지는 확인되지 않았습니다. 웹 대시보드의 원격 MCP(Streamable HTTP) 연결이나 승인된 채널 어댑터(gateway) 가능 여부를 확인하세요.",
+      route: ui("외부 호출용 공식 API·전용 Windows 브리지는 확인되지 않았습니다. 웹 대시보드의 원격 MCP(Streamable HTTP) 연결이나 승인된 채널 어댑터(gateway) 가능 여부를 확인하세요."),
       bridge: {
-        prefix: "참고 사례: ",
+        prefix: ui("참고 사례: "),
         links: [
           { text: "Tygb99/discord-mac-ai-bridge", url: "https://github.com/Tygb99/discord-mac-ai-bridge" }
         ],
-        suffix: " (macOS iMessage 전용 비공식 사례 · 전용 API 미확인)"
+        suffix: ui(" (macOS iMessage 전용 비공식 사례 · 전용 API 미확인)")
       },
       direct: null,
       prompt: [
@@ -237,18 +239,18 @@
       ].join("\n")
     },
     "Grok Bot": {
-      route: "예약 루틴이 전용 시트를 처리하면 봇집 내장 연결이 답을 가져옵니다. 데스크톱 앱을 직접 호출하려면 로컬 MCP를 사용할 수 있습니다.",
+      route: ui("예약 루틴이 전용 시트를 처리하면 봇집 내장 연결이 답을 가져옵니다. 데스크톱 앱을 직접 호출하려면 로컬 MCP를 사용할 수 있습니다."),
       bridge: {
-        prefix: "참고 오픈소스 브리지: ",
+        prefix: ui("참고 오픈소스 브리지: "),
         links: [
           { text: "TheSethRose/grokbot-bridge", url: "https://github.com/TheSethRose/grokbot-bridge" },
           { text: "ScriptedAlchemy/grok-bot-cli", url: "https://github.com/ScriptedAlchemy/grok-bot-cli" }
         ],
-        suffix: " (비공식 · 데스크톱 앱 연동)"
+        suffix: ui(" (비공식 · 데스크톱 앱 연동)")
       },
       direct: {
         method: "mcp",
-        buttonLabel: "로컬 MCP(grokbot-bridge)로 연결",
+        buttonLabel: ui("로컬 MCP(grokbot-bridge)로 연결"),
         apply: () => {
           presetLocalServer = "grokbot";
           presetTool = "grokbot_ask";
@@ -264,19 +266,19 @@
       ].join("\n")
     },
     "dots": {
-      route: "내장 브리지로 Dot에 질문을 보내고 개인톡에서 최종 답을 받습니다.",
+      route: ui("내장 브리지로 Dot에 질문을 보내고 개인톡에서 최종 답을 받습니다."),
       bridge: {
-        prefix: "참고 오픈소스 브리지: ",
+        prefix: ui("참고 오픈소스 브리지: "),
         links: [
           { text: "uezo/dots-bridge", url: "https://github.com/uezo/dots-bridge" },
           { text: "beeper/chatgpt-dots", url: "https://github.com/beeper/chatgpt-dots" },
           { text: "Corvelis/dots-bridge-kit", url: "https://github.com/Corvelis/dots-bridge-kit" }
         ],
-        suffix: " (비공식 · 로컬 실행 권장)"
+        suffix: ui(" (비공식 · 로컬 실행 권장)")
       },
       direct: {
         method: "openai",
-        buttonLabel: "모델 API(dots-bridge)로 연결",
+        buttonLabel: ui("모델 API(dots-bridge)로 연결"),
         apply: () => {
           $("endpoint").value = "http://127.0.0.1:8766/v1/chat/completions";
           $("model").value = "dots";
@@ -296,7 +298,7 @@
     const target = $("agent-bridge");
     target.replaceChildren();
     if (!bridge) {
-      target.textContent = "참고: 2026년 12월 기준 전용 외부 호출 오픈소스 브리지는 확인되지 않았습니다.";
+      target.textContent = ui("참고: 2026년 12월 기준 전용 외부 호출 오픈소스 브리지는 확인되지 않았습니다.");
       return;
     }
     target.append(document.createTextNode(bridge.prefix));
@@ -321,14 +323,14 @@
     "Instinct": ["gateway"],
     "Grok Bot": ["sheets"],
   };
-  const relayLabels = {sheets:"비공개 Google 시트", cue:"Manus API", gateway:"승인된 게이트웨이"};
+  const relayLabels = {sheets:ui("비공개 Google 시트"), cue:"Manus API", gateway:ui("승인된 게이트웨이")};
 
   function renderRelayMode() {
     const mode = $("relay-mode").value;
     for (const fieldset of $("relay-setup").querySelectorAll("[data-relay]")) {
       fieldset.hidden = fieldset.disabled = !fieldset.dataset.relay.split(" ").includes(mode);
     }
-    $("relay-key-label").textContent = mode === "cue" ? "Manus API 키" : "게이트웨이 Bearer 키";
+    $("relay-key-label").textContent = mode === "cue" ? ui("Manus API 키") : ui("게이트웨이 Bearer 키");
   }
 
   function renderAgentPreset() {
@@ -358,7 +360,7 @@
         $("relay-chat").href = "/?room=" + encodeURIComponent(saved.room);
         $("relay-chat").hidden = false;
         $("relay-status").textContent = saved.detail || (saved.status === "running"
-          ? "내장 워커가 실행 중입니다." : "저장한 워커 설정을 다시 확인하세요.");
+          ? ui("내장 워커가 실행 중입니다.") : ui("저장한 워커 설정을 다시 확인하세요."));
       }).catch(error => { $("relay-status").textContent = error.message; });
     }
     $("dots-setup").hidden = service !== "dots";
@@ -380,7 +382,7 @@
   function setDotsOwnerVisible(visible) {
     $("dots-owner").type = visible ? "text" : "password";
     $("dots-owner-toggle").setAttribute("aria-pressed", String(visible));
-    $("dots-owner-toggle").textContent = visible ? "키 숨기기" : "키 표시";
+    $("dots-owner-toggle").textContent = visible ? ui("키 숨기기") : ui("키 표시");
   }
 
   $("agent-service").replaceChildren(...Object.keys(agentPresets).map(name => new Option(name)));
@@ -404,19 +406,19 @@
       if (mode === "gateway") payload.url = $("relay-url").value.trim();
     }
     $("relay-token").value = "";
-    run("relay-status", "내장 연결을 확인하고 개인톡을 준비하는 중…", async () => {
+    run("relay-status", ui("내장 연결을 확인하고 개인톡을 준비하는 중…"), async () => {
       const result = await request("/relay", payload);
       $("relay-chat").href = "/?room=" + encodeURIComponent(result.room);
       $("relay-chat").hidden = false;
-      $("relay-status").textContent = (result.delegate ? "초대한 단체방에서 @메인이 업무를 맡길 수 있습니다. " : "") +
-        "개인톡에서 테스트 메시지를 보내 외부 서비스의 회신을 확인하세요.";
+      $("relay-status").textContent = (result.delegate ? ui("초대한 단체방에서 @메인이 업무를 맡길 수 있습니다. ") : "") +
+        ui("개인톡에서 테스트 메시지를 보내 외부 서비스의 회신을 확인하세요.");
       await refreshList();
     });
   };
   $("dots-owner-toggle").onclick = () => setDotsOwnerVisible($("dots-owner").type === "password");
   $("dots-setup").onsubmit = event => {
     event.preventDefault();
-    run("dots-status", "내장 dots 브리지를 시작하는 중입니다. 첫 실행은 설치가 끝날 때까지 기다려 주세요.", async () => {
+    run("dots-status", ui("내장 dots 브리지를 시작하는 중입니다. 첫 실행은 설치가 끝날 때까지 기다려 주세요."), async () => {
       const result = await request("/dots", {
         public_url: $("dots-public").value.trim(),
         redirect_uri: $("dots-redirect").value.trim()
@@ -426,10 +428,10 @@
       setDotsOwnerVisible(false);
       $("dots-oauth").hidden = false;
       $("dots-save").disabled = !result.running;
-      $("dots-status").textContent = "내장 브리지가 실행 중입니다. ChatGPT에서 OAuth 등록과 이벤트 구독을 마쳐 주세요.";
+      $("dots-status").textContent = ui("내장 브리지가 실행 중입니다. ChatGPT에서 OAuth 등록과 이벤트 구독을 마쳐 주세요.");
     });
   };
-  $("dots-save").onclick = () => run("dots-status", "Dot의 실제 답변을 기다리는 중…", async () => {
+  $("dots-save").onclick = () => run("dots-status", ui("Dot의 실제 답변을 기다리는 중…"), async () => {
     const result = await request("/dots", {room});
     await refreshList();
     select(result.id);
@@ -459,11 +461,11 @@
     const field = $("agent-prompt");
     try {
       await navigator.clipboard.writeText(field.value);
-      $("agent-prompt-note").textContent = "프롬프트를 복사했습니다. 해당 에이전트 채팅창에 붙여 넣고 [여기에 비공개 Google 시트 URL 입력] 같은 대괄호 항목만 바꿔 보내세요.";
+      $("agent-prompt-note").textContent = ui("프롬프트를 복사했습니다. 해당 에이전트 채팅창에 붙여 넣고 [여기에 비공개 Google 시트 URL 입력] 같은 대괄호 항목만 바꿔 보내세요.");
     } catch {
       field.focus();
       field.select();
-      $("agent-prompt-note").textContent = "복사할 프롬프트를 선택했습니다. 복사 단축키로 복사하세요.";
+      $("agent-prompt-note").textContent = ui("복사할 프롬프트를 선택했습니다. 복사 단축키로 복사하세요.");
     }
   };
 
@@ -472,7 +474,7 @@
       method:"POST", headers:{"Content-Type":"application/json", "X-Botzip":"1"}, body:JSON.stringify(payload)
     });
     const data = await response.json().catch(() => null);
-    if (!response.ok || !data) throw Error(data?.error || "연결 서버의 응답을 확인하세요. (" + response.status + ")");
+    if (!response.ok || !data) throw Error(data?.error || ui("연결 서버의 응답을 확인하세요. (") + response.status + ")");
     return data;
   }
 
@@ -483,8 +485,8 @@
   function renderRunner() {
     const runner = runners.find(r => r.id === $("runner").value);
     $("runner-help").textContent = runner
-      ? [runner.installed ? "CLI 감지됨." : "CLI 설치 필요.", runner.help].filter(Boolean).join(" ")
-      : "허브가 제공하는 CLI가 없습니다.";
+      ? [runner.installed ? ui("CLI 감지됨.") : ui("CLI 설치 필요."), ui(runner.help)].filter(Boolean).join(" ")
+      : ui("허브가 제공하는 CLI가 없습니다.");
     if (activeMethod === "subscription") $("connect").disabled = !runner?.installed;
   }
 
@@ -516,10 +518,10 @@
     $("discover").disabled = local && !servers.some(s => s.installed && s.id === $("mcp-local").value);
     const missingGrok = presetLocalServer === "grokbot" && !servers.some(s => s.installed && s.id === "grokbot");
     $("mcp-local-help").textContent = missingGrok ?
-      "로컬 MCP 프로필에 grokbot 서버를 등록하세요. 연결 안내의 Windows 실행기 예시를 확인할 수 있습니다." :
+      ui("로컬 MCP 프로필에 grokbot 서버를 등록하세요. 연결 안내의 Windows 실행기 예시를 확인할 수 있습니다.") :
       !servers.some(s => s.installed) ?
-      "허브 데이터 폴더의 outbound-mcp.local.json에 실행기를 등록하거나 HTTP(S) 서버 주소를 선택하세요." :
-      $("mcp-local").value === "codex" ? "이 서버에서는 로컬 Codex가 답합니다. 다른 봇을 부르려면 그 봇의 서버를 선택하세요." : "";
+      ui("허브 데이터 폴더의 outbound-mcp.local.json에 실행기를 등록하거나 HTTP(S) 서버 주소를 선택하세요.") :
+      $("mcp-local").value === "codex" ? ui("이 서버에서는 로컬 Codex가 답합니다. 다른 봇을 부르려면 그 봇의 서버를 선택하세요.") : "";
   }
 
   function drawServers(list) {
@@ -528,11 +530,11 @@
     servers = list;
     const candidates = presetLocalServer ? list.filter(s => s.id === presetLocalServer) : list;
     const options = candidates.map(s => {
-      const option = new Option(s.label + (s.installed ? "" : " · 설치 필요"), s.id);
+      const option = new Option(s.label + (s.installed ? "" : ui(" · 설치 필요")), s.id);
       option.disabled = !s.installed;
       return option;
     });
-    $("mcp-local").replaceChildren(...(options.length ? options : [new Option("등록된 서버 없음", "")]));
+    $("mcp-local").replaceChildren(...(options.length ? options : [new Option(ui("등록된 서버 없음"), "")]));
     const available = candidates.filter(s => s.installed);
     $("mcp-local").value = available.find(s => s.id === previous)?.id || available[0]?.id || "";
     if (firstLoad && !available.length) $("mcp-source").value = "remote";
@@ -545,7 +547,7 @@
     const fields = tool?.fields || [];
     $("tool-description").textContent = tool?.description || "";
     $("mcp-field").replaceChildren(...fields.map(f => new Option(f, f)));
-    if (fields.length > 1) $("mcp-field").add(new Option("문자열 필드 선택", ""), 0);
+    if (fields.length > 1) $("mcp-field").add(new Option(ui("문자열 필드 선택"), ""), 0);
     $("mcp-field").selectedIndex = 0;
     $("mcp-args").value = "";
     if (presetTool === "muse_chat" && tool?.name === presetTool && fields.includes("prompt")) {
@@ -554,7 +556,7 @@
     } else if (presetTool === "grokbot_ask" && tool?.name === presetTool && fields.includes("message")) {
       $("mcp-field").value = "message";
       $("mcp-args").value = JSON.stringify({timeout_seconds: 100});
-      $("tool-description").textContent += " 추가 인수에 실제 봇 이름 또는 ID를 bot 값으로 넣으세요.";
+      $("tool-description").textContent += ui(" 추가 인수에 실제 봇 이름 또는 ID를 bot 값으로 넣으세요.");
     }
     $("connect").disabled = !$("mcp-field").value;
   }
@@ -563,22 +565,22 @@
     const payload = mcpPayload();
     if ("url" in payload.spec && !$("mcp-url").reportValidity()) return;
     resetDiscovery();
-    run("discovery-status", "서버에서 도구 목록을 불러오는 중…", async () => {
+    run("discovery-status", ui("서버에서 도구 목록을 불러오는 중…"), async () => {
       const result = await request("/tools", payload);
       if (activeMethod !== "mcp" || JSON.stringify(mcpPayload()) !== JSON.stringify(payload)) return;
       const tools = result.tools.filter(t => t.name && (!presetTool || t.name === presetTool)
         && Array.isArray(t.fields) && t.fields.length);
       if (!tools.length) {
-        $("discovery-status").textContent = presetTool ? presetTool + " 도구를 찾지 못했습니다."
-          : "요청 본문을 받을 문자열 필드가 있는 도구를 찾지 못했습니다.";
+        $("discovery-status").textContent = presetTool ? presetTool + ui(" 도구를 찾지 못했습니다.")
+          : ui("요청 본문을 받을 문자열 필드가 있는 도구를 찾지 못했습니다.");
         return;
       }
       discovery = {payload, tools};
       $("mcp-tool").replaceChildren(...tools.map(t => new Option(t.name, t.name)));
-      if (tools.length > 1) $("mcp-tool").add(new Option("호출할 도구 선택", ""), 0);
+      if (tools.length > 1) $("mcp-tool").add(new Option(ui("호출할 도구 선택"), ""), 0);
       $("mcp-tool").selectedIndex = 0;
       $("mcp-mapping").hidden = $("mcp-mapping").disabled = false;
-      $("discovery-status").textContent = "문자열 요청을 받는 도구 " + tools.length + "개를 찾았습니다.";
+      $("discovery-status").textContent = ui("문자열 요청을 받는 도구 ") + tools.length + ui("개를 찾았습니다.");
       drawTool();
     });
   };
@@ -586,18 +588,18 @@
   function mcpSpec() {
     if (!discovery || JSON.stringify(mcpPayload()) !== JSON.stringify(discovery.payload)) {
       resetDiscovery();
-      throw Error("현재 서버에서 도구를 다시 찾아 주세요.");
+      throw Error(ui("현재 서버에서 도구를 다시 찾아 주세요."));
     }
     const spec = {...mcpTarget(), tool:$("mcp-tool").value, field:$("mcp-field").value};
     if (!discovery.tools.find(t => t.name === spec.tool)?.fields.includes(spec.field)) {
-      throw Error("호출할 도구와 요청 본문을 받을 필드를 선택하세요.");
+      throw Error(ui("호출할 도구와 요청 본문을 받을 필드를 선택하세요."));
     }
     const value = $("mcp-args").value.trim();
     if (value) {
       let args;
-      try { args = JSON.parse(value); } catch { throw Error("고정 인자의 JSON 문법을 확인하세요."); }
-      if (!args || typeof args !== "object" || Array.isArray(args)) throw Error("고정 인자는 JSON 객체로 입력하세요.");
-      if (Object.hasOwn(args, spec.field)) throw Error("요청 본문 필드는 고정 인자에서 빼 주세요.");
+      try { args = JSON.parse(value); } catch { throw Error(ui("고정 인자의 JSON 문법을 확인하세요.")); }
+      if (!args || typeof args !== "object" || Array.isArray(args)) throw Error(ui("고정 인자는 JSON 객체로 입력하세요."));
+      if (Object.hasOwn(args, spec.field)) throw Error(ui("요청 본문 필드는 고정 인자에서 빼 주세요."));
       if (Object.keys(args).length) spec.args = args;
     }
     return spec;
@@ -605,17 +607,17 @@
 
   function renderKind() {
     const kind = activeMethod;
-    $("method-title").textContent = methods[kind][0] + " 연결";
+    $("method-title").textContent = methods[kind][0] + ui(" 연결");
     for (const group of document.querySelectorAll("[data-kinds]")) {
       group.hidden = group.disabled = !group.dataset.kinds.split(" ").includes(kind);
     }
     $("endpoint-help").textContent = kind === "openai"
-      ? "OpenAI 호환 Chat Completions 요청을 받는 전체 주소와 제공자가 지정한 모델 ID를 입력하세요."
-      : '게이트웨이가 {agent, role, instruction, context}를 POST로 받고 {"reply":"답변"}을 반환해야 합니다.';
+      ? ui("OpenAI 호환 Chat Completions 요청을 받는 전체 주소와 제공자가 지정한 모델 ID를 입력하세요.")
+      : ui('게이트웨이가 {agent, role, instruction, context}를 POST로 받고 {"reply":"답변"}을 반환해야 합니다.');
     $("endpoint").placeholder = kind === "openai" ? "https://…/v1/chat/completions" : "https://…";
     $("mcp-url").placeholder = "https://…/mcp";
-    $("connect").textContent = kind === "manual" ? "사용자 전달 방식 저장" :
-      kind === "paired" ? "비공개 MCP 설정 발급" : kind === "mcp" ? "도구 설정 확인 및 저장" : "연결 확인 및 저장";
+    $("connect").textContent = kind === "manual" ? ui("사용자 전달 방식 저장") :
+      kind === "paired" ? ui("비공개 MCP 설정 발급") : kind === "mcp" ? ui("도구 설정 확인 및 저장") : ui("연결 확인 및 저장");
     $("connect").disabled = kind === "mcp" && !$("mcp-field").value;
     renderRunner();
     drawMcpSource();
@@ -624,7 +626,7 @@
   function drawLibrary() {
     $("saved-count").textContent = connections.length;
     $("saved").replaceChildren();
-    if (!connections.length) $("saved").append(el("p", "저장된 연결이 없습니다."));
+    if (!connections.length) $("saved").append(el("p", ui("저장된 연결이 없습니다.")));
     for (const c of connections) {
       const row = el("button", "");
       row.type = "button";
@@ -646,11 +648,11 @@
       const info = el("div", "");
       info.className = "bot-info";
       info.append(el("strong", "@" + bot.name), el("small", bot.role));
-      const invite = el("button", bot.invited ? "이 방에서 부르기" : "이 방에 초대");
+      const invite = el("button", bot.invited ? ui("이 방에서 부르기") : ui("이 방에 초대"));
       invite.type = "button";
       invite.className = "secondary";
       invite.disabled = !ready(c);
-      invite.onclick = () => run("bot-feedback", "초대 상태 확인 중…", async () => {
+      invite.onclick = () => run("bot-feedback", ui("초대 상태 확인 중…"), async () => {
         await request("/invite", {room, name:bot.name});
         returnToChat(bot.name);
       });
@@ -666,35 +668,35 @@
     const field = $("automatic-target");
     const targets = connections.filter(item => item.status === "verified" && targetKinds.includes(item.kind));
     const previous = field.value;
-    field.replaceChildren(new Option(targets.length ? "같은 봇을 호출하는 연결 선택" : "새 자동 실행 연결을 먼저 추가하세요", ""),
+    field.replaceChildren(new Option(targets.length ? ui("같은 봇을 호출하는 연결 선택") : ui("새 자동 실행 연결을 먼저 추가하세요"), ""),
       ...targets.map(item => new Option(item.label + " · " + kindLabel(item.kind), item.id)));
     field.value = targets.some(t => t.id === previous) ? previous : c.automatic?.id || "";
     field.disabled = !targets.length || c.status === "disconnected";
     $("apply-target").disabled = field.disabled || !field.value || field.value === c.automatic?.id;
     $("restore-target").hidden = !c.automatic;
-    $("automatic-current").textContent = c.status === "disconnected" ? "새 대상을 지정하려면 이 연결을 먼저 복구하세요." : c.automatic ?
-      "지정된 대상 · " + c.automatic.label + " (" + (statuses[c.automatic.status] || c.automatic.status) + ")" :
-      "현재 방식 · " + kindLabel(c.kind);
+    $("automatic-current").textContent = c.status === "disconnected" ? ui("새 대상을 지정하려면 이 연결을 먼저 복구하세요.") : c.automatic ?
+      ui("지정된 대상 · ") + c.automatic.label + " (" + (statuses[c.automatic.status] || c.automatic.status) + ")" :
+      ui("현재 방식 · ") + kindLabel(c.kind);
   }
 
   function draw() {
     const c = selected();
     drawLibrary();
-    $("page-title").textContent = c ? "연결 관리" : "연결 추가";
-    $("intro").textContent = c ? "대화방에서 사용할 계정, 봇, 기기를 관리하세요." : "계정이나 도구를 연결한 뒤 이 방에서 부를 봇을 만들 수 있어요.";
+    $("page-title").textContent = c ? ui("연결 관리") : ui("연결 추가");
+    $("intro").textContent = c ? ui("대화방에서 사용할 계정, 봇, 기기를 관리하세요.") : ui("계정이나 도구를 연결한 뒤 이 방에서 부를 봇을 만들 수 있어요.");
     $("create").hidden = !c;
     $("new-flow").hidden = !!c;
     $("picker").hidden = editingMethod;
     $("room-main").hidden = mainId === undefined;
-    $("room-main").textContent = "이 방의 @메인 · " + (mainId ?
-      connections.find(item => item.id === mainId)?.label || "지정한 연결" : "기본 설정");
+    $("room-main").textContent = ui("이 방의 @메인 · ") + (mainId ?
+      connections.find(item => item.id === mainId)?.label || ui("지정한 연결") : ui("기본 설정"));
     $("selected").hidden = !c;
     $("create-form").hidden = !!c || !editingMethod;
     $("bot-fields").disabled = !ready(c);
     $("add-bot").disabled = !ready(c);
     $("bot-count").textContent = c?.bots?.length ?? 0;
-    $("bot-help").textContent = !ready(c) ? "연결을 확인하면 봇을 만들거나 초대할 수 있습니다." :
-      !c.bots.length ? "아직 연결된 봇이 없습니다. 이름과 역할을 정해 첫 봇을 만드세요." : "";
+    $("bot-help").textContent = !ready(c) ? ui("연결을 확인하면 봇을 만들거나 초대할 수 있습니다.") :
+      !c.bots.length ? ui("아직 연결된 봇이 없습니다. 이름과 역할을 정해 첫 봇을 만드세요.") : "";
     drawBotList(c);
     drawAutomatic(c);
     const pending = c?.kind === "paired" && c.status === "awaiting_pair";
@@ -704,32 +706,32 @@
     if (!c) return;
     const roomBots = c.bots.filter(bot => bot.invited).map(bot => "@" + bot.name);
     if (mainId === c.id) roomBots.unshift("@메인");
-    const names = roomBots.length > 2 ? [roomBots[0], "그 외 " + (roomBots.length - 1) + "개"] : roomBots;
+    const names = roomBots.length > 2 ? [roomBots[0], ui("그 외 ") + (roomBots.length - 1) + ui("개")] : roomBots;
     $("route").hidden = !names.length;
-    $("route").setAttribute("aria-label", "이 연결을 사용하는 방의 봇: " + roomBots.join(", "));
+    $("route").setAttribute("aria-label", ui("이 연결을 사용하는 방의 봇: ") + roomBots.join(", "));
     $("destinations").replaceChildren(...names.map(n => el("span", n)));
     $("source-symbol").className = "symbol " + (methods[c.kind]?.[2] || "plug");
     $("selected-kind").textContent = kindLabel(c.kind);
     $("set-main").hidden = mainId === undefined || (mainId !== c.id &&
       !(c.status === "verified" && ["openai", "subscription"].includes(c.kind)));
-    $("set-main").textContent = mainId === c.id ? "이 방의 @메인을 기본 설정으로 복원" : "이 방의 @메인으로 사용";
+    $("set-main").textContent = mainId === c.id ? ui("이 방의 @메인을 기본 설정으로 복원") : ui("이 방의 @메인으로 사용");
     $("selected-label").textContent = c.label;
     $("selected-state").textContent = statuses[c.status] || c.status;
     $("selected-state").classList.toggle("confirmed", ["verified","paired","automatic"].includes(c.status));
-    $("detail").textContent = c.status === "automatic" ? "이 연결의 봇을 부르면 지정된 대상에서 요청을 실행합니다." :
-      c.status === "offline" ? "지정한 대상을 다시 연결하거나 다른 자동 실행 연결을 선택하세요." :
-      c.delegates?.length ? "이 방에서 @메인 배정 가능 · " + c.delegates.join(", ") + " · 실제 회신은 개인톡에서 확인하세요." :
-      c.status === "paired" ? "수신함만 연결되어 있습니다. 이 방에서 @메인이 배정하려면 외부 에이전트의 내장 연결과 초대 상태를 확인하세요." :
-      c.status === "key_required" ? "원래 접속 대상에 사용할 토큰을 다시 입력하세요." : c.detail || "";
+    $("detail").textContent = c.status === "automatic" ? ui("이 연결의 봇을 부르면 지정된 대상에서 요청을 실행합니다.") :
+      c.status === "offline" ? ui("지정한 대상을 다시 연결하거나 다른 자동 실행 연결을 선택하세요.") :
+      c.delegates?.length ? ui("이 방에서 @메인 배정 가능 · ") + c.delegates.join(", ") + ui(" · 실제 회신은 개인톡에서 확인하세요.") :
+      c.status === "paired" ? ui("수신함만 연결되어 있습니다. 이 방에서 @메인이 배정하려면 외부 에이전트의 내장 연결과 초대 상태를 확인하세요.") :
+      c.status === "key_required" ? ui("원래 접속 대상에 사용할 토큰을 다시 입력하세요.") : ui(c.detail) || "";
     $("pair-steps").hidden = !pending;
     $("pair-progress").textContent = pending && !json
-      ? "기존 설정으로 앱에서 도구를 호출하세요. 비공개 설정을 잃어버렸으면 다시 발급받으세요."
-      : "설정 발급 완료 · 외부 앱의 첫 도구 호출을 기다리는 중입니다.";
+      ? ui("기존 설정으로 앱에서 도구를 호출하세요. 비공개 설정을 잃어버렸으면 다시 발급받으세요.")
+      : ui("설정 발급 완료 · 외부 앱의 첫 도구 호출을 기다리는 중입니다.");
     const needsKey = c.status === "key_required";
     if (needsKey || c.status === "disconnected") $("manage").open = true;
     $("recover").hidden = !(pending || needsKey || ["disconnected", "verified"].includes(c.status));
-    $("recover-button").textContent = pending ? "대기 중인 설정 재발급" : needsKey ? "토큰으로 다시 연결" :
-      c.status === "verified" ? "응답 다시 확인" : "다시 연결";
+    $("recover-button").textContent = pending ? ui("대기 중인 설정 재발급") : needsKey ? ui("토큰으로 다시 연결") :
+      c.status === "verified" ? ui("응답 다시 확인") : ui("다시 연결");
     const bearer = ["openai", "http"].includes(c.kind) || (c.kind === "mcp" && !!c.url);
     $("recover-key").hidden = !needsKey && !(c.status === "disconnected" && bearer);
     $("new-token").required = needsKey;
@@ -770,9 +772,9 @@
     try {
       const data = await request("?room=" + room);
       if (version !== revision) return;
-      if (data.room !== room || !Array.isArray(data.connections)) throw Error("요청한 방의 연결 목록을 확인할 수 없습니다.");
+      if (data.room !== room || !Array.isArray(data.connections)) throw Error(ui("요청한 방의 연결 목록을 확인할 수 없습니다."));
       $("room-title").textContent = data.room_name;
-      document.title = "연결 · " + data.room_name + " · 봇집";
+      document.title = ui("연결 · ") + data.room_name + ui(" · 봇집");
       const changed = $("workspace").disabled || mainId !== data.main_connection ||
         JSON.stringify(connections) !== JSON.stringify(data.connections);
       const firstLoad = mainId === undefined;
@@ -793,12 +795,12 @@
       if (runners.some(r => r.id === previous)) $("runner").value = previous;
       renderRunner();
       $("aliases").replaceChildren(...data.ssh_aliases.map(host => new Option(host, host)));
-      for (const node of document.querySelectorAll(".storage")) node.textContent = data.secret_storage;
+      for (const node of document.querySelectorAll(".storage")) node.textContent = ui(data.secret_storage);
       $("load-error").hidden = true;
       $("workspace").disabled = busy;
     } catch (err) {
       if (version !== revision) return;
-      $("load-error").firstElementChild.textContent = "연결 목록을 불러올 수 없습니다. " + err.message;
+      $("load-error").firstElementChild.textContent = ui("연결 목록을 불러올 수 없습니다. ") + err.message;
       $("load-error").hidden = false;
     } finally {
       if (version === revision) schedulePoll();
@@ -817,9 +819,9 @@
       await work();
       if ($(target).textContent === progress) $(target).textContent = "";
     } catch (err) {
-      $(target).textContent = err instanceof TypeError ? "허브 연결을 확인하고 다시 시도하세요." : err.message;
+      $(target).textContent = err instanceof TypeError ? ui("허브 연결을 확인하고 다시 시도하세요.") : ui(err.message);
       if (target === "connection-feedback" && !$("create-form").hidden && $("endpoint").value === exampleURL) {
-        $(target).textContent += " 글자봇 예제 서버를 먼저 실행하고 창을 열어 두세요. Windows에서는 examples 폴더의 word_count.cmd를 여세요.";
+        $(target).textContent += ui(" 글자봇 예제 서버를 먼저 실행하고 창을 열어 두세요. Windows에서는 examples 폴더의 word_count.cmd를 여세요.");
       }
       $(target).classList.add("failed");
       $(target).scrollIntoView({block:"nearest"});
@@ -838,7 +840,7 @@
 
   async function saveConnection(payload, spec) {
     const result = await request("/connect", payload);
-    if (!result.id || !result.status) throw Error("저장한 연결의 상태를 확인할 수 없습니다.");
+    if (!result.id || !result.status) throw Error(ui("저장한 연결의 상태를 확인할 수 없습니다."));
     const index = connections.findIndex(c => c.id === result.id);
     const record = {...spec, ...(connections[index] || {bots:[]}), id:result.id,
       label:result.label, status:result.status, detail:result.detail};
@@ -857,7 +859,7 @@
       select(source);
       $("automatic-target").value = record.id;
       $("apply-target").disabled = false;
-      $("connection-feedback").textContent = "새 연결을 저장했습니다. 모든 방에 적용하려면 ‘이 대상으로 지정’을 누르세요.";
+      $("connection-feedback").textContent = ui("새 연결을 저장했습니다. 모든 방에 적용하려면 ‘이 대상으로 지정’을 누르세요.");
     } else {
       select(result.id);
       if (!payload.id && ["openai", "http"].includes(spec.kind)) {
@@ -865,7 +867,7 @@
         $("add-bot").setAttribute("aria-expanded", "true");
         if (spec.url === exampleURL) {
           $("bot-name").value = "글자봇";
-          $("role").value = "입력한 문장의 글자 수와 어절 수를 확인합니다.";
+          $("role").value = ui("입력한 문장의 글자 수와 어절 수를 확인합니다.");
         }
         $("bot-form").scrollIntoView({block:"nearest"});
       }
@@ -876,7 +878,7 @@
   $("create-form").onsubmit = event => {
     event.preventDefault();
     const kind = activeMethod;
-    run("connection-feedback", kind === "manual" ? "전달 방식 저장 중…" : "허브에 연결 요청 중…", async () => {
+    run("connection-feedback", kind === "manual" ? ui("전달 방식 저장 중…") : ui("허브에 연결 요청 중…"), async () => {
       const spec = kind === "mcp" ? mcpSpec() : {kind};
       for (const [key, id] of Object.entries(fields[kind] || {})) {
         const value = $(id).value.trim();
@@ -885,6 +887,7 @@
       if (kind === "openai" && $("model-timeout").value) {
         spec.timeout_seconds = $("model-timeout").valueAsNumber;
       }
+      if (kind === "openai" && $("structured-plans").checked) spec.structured_plans = true;
       const payload = {room, label:$("label").value.trim(), spec};
       if (kind === "mcp" && spec.url && $("mcp-token").value) payload.secret = $("mcp-token").value;
       if (["openai", "http"].includes(kind) && $("token").value) payload.secret = $("token").value;
@@ -896,16 +899,16 @@
     event.preventDefault();
     const c = selected();
     if (!c || !["awaiting_pair", "key_required", "disconnected", "verified"].includes(c.status)) return;
-    if (c.status === "awaiting_pair" && !window.confirm("기존 대기 중인 설정의 접근 키가 무효화됩니다. 새 설정을 발급할까요?")) return;
+    if (c.status === "awaiting_pair" && !window.confirm(ui("기존 대기 중인 설정의 접근 키가 무효화됩니다. 새 설정을 발급할까요?"))) return;
     const payload = {room, id:c.id};
     if (!$("recover-key").hidden && $("new-token").value) payload.secret = $("new-token").value;
-    run("connection-feedback", "다시 연결하는 중…", () => saveConnection(payload, c));
+    run("connection-feedback", ui("다시 연결하는 중…"), () => saveConnection(payload, c));
   };
 
   $("disconnect").onclick = () => {
     const c = selected();
-    if (!c || !window.confirm("‘" + c.label + "’ 연결을 해제할까요? 연결된 모든 봇의 접근이 중단되고 대화 기록은 유지됩니다.")) return;
-    run("connection-feedback", "연결 해제 중…", async () => {
+    if (!c || !window.confirm("‘" + c.label + ui("’ 연결을 해제할까요? 연결된 모든 봇의 접근이 중단되고 대화 기록은 유지됩니다."))) return;
+    run("connection-feedback", ui("연결 해제 중…"), async () => {
       await request("/disconnect", {room, id:c.id});
       privateConfigs.delete(c.id);
       c.status = "disconnected";
@@ -921,11 +924,11 @@
 
   function setAutomatic(target) {
     const id = selectedId;
-    run("connection-feedback", "모든 방의 실행 방식을 저장하는 중…", async () => {
+    run("connection-feedback", ui("모든 방의 실행 방식을 저장하는 중…"), async () => {
       await request("/automatic", {room, id, target});
       $("automatic-target").value = "";
       await refreshList();
-      $("connection-feedback").textContent = target ? "모든 방에 자동 실행 대상을 적용했습니다." : "원래 전달 방식으로 복원했습니다.";
+      $("connection-feedback").textContent = target ? ui("모든 방에 자동 실행 대상을 적용했습니다.") : ui("원래 전달 방식으로 복원했습니다.");
     });
   }
   $("automatic-form").onsubmit = event => {
@@ -938,19 +941,19 @@
     select(null);
     newTargetFor = c.id;
     showMethods();
-    $("connection-feedback").textContent = "‘" + c.label + "’의 봇을 호출하는 MCP 도구, 봇 API 또는 전용 CLI를 연결하세요.";
+    $("connection-feedback").textContent = "‘" + c.label + ui("’의 봇을 호출하는 MCP 도구, 봇 API 또는 전용 CLI를 연결하세요.");
   };
 
   $("set-main").onclick = () => {
     const c = selected();
     if (!c || $("set-main").hidden) return;
     const id = c.id === mainId ? null : c.id;
-    run("connection-feedback", "이 방의 @메인 설정을 저장하는 중…", async () => {
+    run("connection-feedback", ui("이 방의 @메인 설정을 저장하는 중…"), async () => {
       await request("/main", {room, id});
       mainId = id;
       draw();
-      $("connection-feedback").textContent = id ? "이 방의 @메인이 ‘" + c.label + "’ 연결을 사용합니다." :
-        "이 방의 @메인을 기본 설정으로 복원했습니다.";
+      $("connection-feedback").textContent = id ? ui("이 방의 @메인이 ‘") + c.label + ui("’ 연결을 사용합니다.") :
+        ui("이 방의 @메인을 기본 설정으로 복원했습니다.");
     });
   };
 
@@ -958,11 +961,11 @@
     const field = $("config");
     try {
       await navigator.clipboard.writeText(field.value);
-      $("connection-feedback").textContent = "비공개 설정을 복사했습니다. 연결할 앱에 붙여 넣으세요.";
+      $("connection-feedback").textContent = ui("비공개 설정을 복사했습니다. 연결할 앱에 붙여 넣으세요.");
     } catch {
       field.focus();
       field.select();
-      $("connection-feedback").textContent = "복사할 설정을 선택했습니다. 복사 단축키로 복사하세요.";
+      $("connection-feedback").textContent = ui("복사할 설정을 선택했습니다. 복사 단축키로 복사하세요.");
     }
   };
 
@@ -970,7 +973,7 @@
     event.preventDefault();
     if (!ready(selected())) return;
     const name = $("bot-name").value.trim(), role = $("role").value.trim();
-    run("bot-feedback", "봇을 만들고 이 방에 초대하는 중…", async () => {
+    run("bot-feedback", ui("봇을 만들고 이 방에 초대하는 중…"), async () => {
       const bot = await request("/bot", {room, connection:selectedId, name, role});
       returnToChat(bot.name);
     });

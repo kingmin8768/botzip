@@ -157,6 +157,7 @@ class CaptureDialogTest(unittest.TestCase):
             page.route("**/api/fact-suggestions", propose)
             page.route("**/api/facts", save)
             page.goto("http://botzip.test/")
+            page.add_script_tag(path=str(Path(__file__).parents[1] / "web/locale.js"))
             page.add_script_tag(path=str(Path(__file__).parents[1] / "web/graph.js"))
             page.evaluate("""text => BotzipGraph.capture({room:3, turn:{id:7, body:text},
                 source:"body", onChange:() => document.title="saved"})""", quote)

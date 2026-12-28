@@ -1,6 +1,7 @@
 "use strict";
 
 (() => {
+  const {t:ui, english} = window.BotzipLocale;
   const $ = id => document.getElementById(id);
   const input = $("body"), form = $("composer"), feedback = $("feedback");
   const {avatar, glyph, codeBot} = window.BotzipUI;
@@ -25,6 +26,23 @@
   let revision = 0, workspaceRevision = 0, turnsKey, factsKey, chatDirty = true, graphDirty = true;
   let workspaceDue = 0, roomTag = null;
   const turnKeys = new Map();
+
+  function roleOf(member) {
+    if (english() && member) {
+      if (member.name === codeBot) return "Use your local Codex CLI for programming and code review.";
+      if (member.name === "폴더봇") return "List top-level folders in this project.";
+      if (member.kind === "local") return {
+        "할 일 정리":"Collect open checkboxes and TODO items.",
+        "링크 모음":"List unique web addresses in order of appearance.",
+        "글자 통계":"Count characters, words and lines."
+      }[member.name];
+    }
+    return member?.role;
+  }
+
+  function recipient(name) {
+    return name.includes(" ") ? ui(name) : name;
+  }
 
   function element(tag, text, className) {
     const el = document.createElement(tag);
@@ -59,7 +77,7 @@
   async function readJSON(res) {
     if (!res.ok) {
       const error = await res.json().catch(() => ({}));
-      throw Error(error.error || "요청을 처리하지 못했습니다. (" + res.status + ")");
+      throw Error(error.error || ui("요청을 처리하지 못했습니다. (") + res.status + ")");
     }
     return res.json();
   }
@@ -117,12 +135,13 @@
       const format = date.toDateString() === now.toDateString() ?
         {hour:"numeric", minute:"2-digit"} : {month:"numeric", day:"numeric"};
       if (date.getFullYear() !== now.getFullYear()) format.year = "numeric";
-      const time = element("time", date.toLocaleString("ko-KR", format));
+      const time = element("time", date.toLocaleString(document.documentElement.lang, format));
       time.dateTime = date.toISOString();
       heading.append(time);
     }
-    details.append(heading, element("span", preview ?
-      (preview.author ? preview.author + ": " : "") + preview.text : subtitle, "row-preview"));
+    let previewText = preview ? (preview.author ? preview.author + ": " : "") + preview.text : subtitle;
+    if (english() && preview?.author === "함께 묻기") previewText = "Ask together · Compare replies";
+    details.append(heading, element("span", previewText, "row-preview"));
     row.append(avatar(members, group), details);
     return row;
   }
@@ -154,17 +173,17 @@
     const groups = rooms.filter(r => !r.direct && matches(r.name, ...r.members))
       .sort((a, b) => latest(b) - latest(a))
       .map(r => chatRow({record:r, name:r.name, members:r.members, group:true,
-        subtitle:r.members.length ? r.members.join(", ") : "참여 봇 없음"}));
+        subtitle:r.members.length ? r.members.join(", ") : ui("참여 봇 없음")}));
     const directByBot = new Map(rooms.filter(r => r.direct).map(r => [r.direct, r]));
-    const bots = new Map((workspace?.team ?? []).filter(m => m.name !== main).map(m => [m.name, m.role]));
-    for (const name of directByBot.keys()) if (!bots.has(name)) bots.set(name, "연결 확인 필요");
+    const bots = new Map((workspace?.team ?? []).filter(m => m.name !== main).map(m => [m.name, roleOf(m)]));
+    for (const name of directByBot.keys()) if (!bots.has(name)) bots.set(name, ui("연결 확인 필요"));
     const direct = [...bots].filter(([name, role]) => matches(name, role))
       .sort(([a], [b]) => latest(directByBot.get(b)) - latest(directByBot.get(a)))
       .map(([name, role]) => chatRow({record:directByBot.get(name), name, members:[name], subtitle:role}));
     $("group-rooms").replaceChildren(...(groups.length ? groups :
-      [element("p", query ? "검색 결과 없음" : "단체방이 없습니다.", "list-empty")]));
+      [element("p", query ? ui("검색 결과 없음") : ui("단체방이 없습니다."), "list-empty")]));
     $("direct-rooms").replaceChildren(...(direct.length ? direct :
-      [element("p", query ? "검색 결과 없음" : "연결 관리에서 봇을 추가하세요.", "list-empty")]));
+      [element("p", query ? ui("검색 결과 없음") : ui("연결 관리에서 봇을 추가하세요."), "list-empty")]));
     if (active) {
       [...groups, ...direct].find(row => row.dataset.thread === active)?.focus({preventScroll:true});
     }
@@ -172,11 +191,17 @@
 
   if (navigator.platform.includes("Mac")) document.querySelector(".chat-search kbd").textContent = "⌘ K";
   $("chat-search").oninput = renderChatList;
+  $("language").onclick = () => {
+    window.BotzipLocale.toggle();
+    feedback.textContent = "";
+    graphDirty = true;
+    if (workspace) renderWorkspace();
+  };
   const togglePanel = $("toggle-panel");
   togglePanel.onclick = () => {
     const closed = document.body.classList.toggle("collapsed");
     togglePanel.setAttribute("aria-expanded", String(!closed));
-    togglePanel.title = closed ? "채팅 목록 펼치기" : "채팅 목록 접기";
+    togglePanel.title = closed ? ui("채팅 목록 펼치기") : ui("채팅 목록 접기");
     togglePanel.setAttribute("aria-label", togglePanel.title);
   };
   document.addEventListener("keydown", event => {
@@ -202,15 +227,15 @@
     $("projects").disabled = $("edit-project").disabled = $("new-room").disabled = !project;
     $("chat-list-link").href = listURL(project?.id);
     const direct = channel?.direct;
-    $("project-name").textContent = project ? project.name + (direct ? " · 개인톡" : " · 팀원 " + (channel?.members.length ?? 0) + "명") : "작업실";
-    $("room-name").textContent = channel?.name ?? "대화방 선택";
+    $("project-name").textContent = project ? project.name + (direct ? ui(" · 개인톡") : ui(" · 팀원 ") + (channel?.members.length ?? 0) + ui("명")) : ui("작업실");
+    $("room-name").textContent = channel?.name ?? ui("대화방 선택");
     $("room-avatar").replaceChildren(avatar(channel?.members ?? [], !direct));
-    document.title = channel && document.body.dataset.view === "room" ? channel.name + " · 봇집" : "봇집 · 채팅";
+    document.title = channel && document.body.dataset.view === "room" ? channel.name + ui(" · 봇집") : ui("봇집 · 채팅");
     if (!$("welcome-bot").firstChild) $("welcome-bot").append(avatar([direct || main]));
-    $("welcome-title").textContent = direct ? direct + "에게 첫 메시지 보내기" : "어떤 일을 함께할까요?";
-    $("welcome-focus").textContent = (direct && workspace.team.find(m => m.name === direct)?.role) ||
+    $("welcome-title").textContent = direct ? direct + ui("에게 첫 메시지 보내기") : ui("어떤 일을 함께할까요?");
+    $("welcome-focus").textContent = (direct && roleOf(workspace.team.find(m => m.name === direct))) ||
       channel?.focus || project?.focus ||
-      "봇을 부르려면 @이름을 입력하세요. 그냥 보내면 이 방에 메모로 남아요.";
+      ui("봇을 부르려면 @이름을 입력하세요. 그냥 보내면 이 방에 메모로 남아요.");
     $("edit-room").disabled = !channel;
     $("edit-room").hidden = Boolean(direct);
     $("mentions").hidden = Boolean(direct);
@@ -244,27 +269,27 @@
 
   function workspaceError() {
     $("list-status").dataset.networkError = "true";
-    listStatus("채팅 목록을 불러올 수 없습니다. 다시 연결하는 중입니다.");
+    listStatus(ui("채팅 목록을 불러올 수 없습니다. 다시 연결하는 중입니다."));
   }
 
   function renderTeam() {
-    const members = [{name:main, role:"초대한 팀원에게 일을 분담하고 결과를 정리합니다."}];
+    const members = [{name:main, role:ui("초대한 팀원에게 일을 분담하고 결과를 정리합니다.")}];
     for (const name of invited()) {
       if (name === main || !available(name) || (factId !== null && !acceptsFact(name))) continue;
       const member = workspace.team.find(m => m.name === name);
-      members.push(member ?? {name, role:name === "폴더봇" ? "로컬 폴더 조회" : "Codex CLI"});
+      members.push(member ?? {name, role:name === "폴더봇" ? ui("로컬 폴더 조회") : "Codex CLI"});
     }
     $("team").replaceChildren(...members.map(member => {
       const el = button(undefined, () => {
         $("team-dialog").close();
         mention(member.name);
       }, "team-member");
-      el.append(avatar([member.name]), element("strong", "@" + member.name), element("span", member.role));
+      el.append(avatar([member.name]), element("strong", "@" + member.name), element("span", roleOf(member)));
       if (member.kind === "paired") el.append(element("small",
-        automatic(member.name) ? "내장 워커 실행 중 · @메인 배정 가능" :
-          member.status === "paired" ? "수신함 연결됨 · @메인 배정 꺼짐" : "외부 앱 연결 대기"));
-      if (member.kind === "manual") el.append(element("small", "사용자 전달 · 직접 호출"));
-      if (member.kind === "mcp") el.append(element("small", "MCP 도구 자동 호출"));
+        automatic(member.name) ? ui("내장 워커 실행 중 · @메인 배정 가능") :
+          member.status === "paired" ? ui("수신함 연결됨 · @메인 배정 꺼짐") : ui("외부 앱 연결 대기")));
+      if (member.kind === "manual") el.append(element("small", ui("사용자 전달 · 직접 호출")));
+      if (member.kind === "mcp") el.append(element("small", ui("MCP 도구 자동 호출")));
       if (member.name === codeBot) el.append(element("small", "", "cli-state"));
       return el;
     }));
@@ -273,7 +298,7 @@
 
   function cliState() {
     const el = $("team").querySelector(".cli-state");
-    if (el && room) el.textContent = room.codex ? "Codex CLI 감지됨" : "CLI 설치 필요";
+    if (el && room) el.textContent = room.codex ? ui("Codex CLI 감지됨") : ui("CLI 설치 필요");
   }
 
   $("pick-team").onclick = () => {
@@ -283,10 +308,10 @@
 
   function compareNotice(names) {
     const picked = names.map(name => room.compare.find(option => option.name === name));
-    if (picked.some(item => !item)) return "사용할 수 없는 봇이 있어요. 대상을 다시 선택하세요.";
-    if (picked.every(item => item.kind === "local")) return "이 PC에서만 처리해요. 로그인이나 외부 전송이 없어요.";
-    let message = "선택한 봇에 메시지를 전송해요. 서비스 이용료가 발생할 수 있어요.";
-    if (picked.some(item => ["codex", "subscription"].includes(item.kind))) message += " CLI는 프로젝트 폴더를 읽을 수 있어요.";
+    if (picked.some(item => !item)) return ui("사용할 수 없는 봇이 있어요. 대상을 다시 선택하세요.");
+    if (picked.every(item => item.kind === "local")) return ui("이 PC에서만 처리해요. 로그인이나 외부 전송이 없어요.");
+    let message = ui("선택한 봇에 메시지를 전송해요. 서비스 이용료가 발생할 수 있어요.");
+    if (picked.some(item => ["codex", "subscription"].includes(item.kind))) message += ui(" CLI는 프로젝트 폴더를 읽을 수 있어요.");
     return message;
   }
 
@@ -294,31 +319,31 @@
     if (busy || !room || channel.direct || factId !== null || parentId !== null) return;
     targets = names;
     if (!input.value.trim()) input.value = text;
-    feedback.textContent = text && input.value !== text ? "작성 중인 메시지를 유지했어요." : "";
+    feedback.textContent = text && input.value !== text ? ui("작성 중인 메시지를 유지했어요.") : "";
     controls();
     input.focus();
   }
 
   $("try-compare").prepend(avatar(sampleTools, true));
-  $("try-compare").onclick = () => startCompare(sampleTools, sampleNote);
+  $("try-compare").onclick = () => startCompare(sampleTools, ui(sampleNote));
   $("pick-compare").onclick = () => {
     const options = $("compare-options");
     const dialog = $("compare-dialog");
     const selected = new Set(targets.filter(name => room.compare.some(m => m.name === name)));
-    const kinds = {http:"HTTP", codex:"Codex CLI", subscription:"구독 CLI", openai:"모델 API", mcp:"MCP"};
+    const kinds = {http:"HTTP", codex:"Codex CLI", subscription:ui("구독 CLI"), openai:ui("모델 API"), mcp:"MCP"};
     options.replaceChildren();
     function update() {
       const count = selected.size;
       $("use-compare").disabled = count < 2 || count > 4;
-      $("use-compare").textContent = count + "개 선택 완료";
-      $("compare-notice").textContent = count ? compareNotice([...selected]) : "선택 후 메시지를 작성하고 전송하세요.";
+      $("use-compare").textContent = count + ui("개 선택 완료");
+      $("compare-notice").textContent = count ? compareNotice([...selected]) : ui("선택 후 메시지를 작성하고 전송하세요.");
       for (const check of options.querySelectorAll("input")) check.disabled = !check.checked && count >= 4;
     }
     for (const local of [true, false]) {
-      options.append(element("h3", local ? "이 PC의 도구" : "이 방에 초대한 봇"));
+      options.append(element("h3", local ? ui("이 PC의 도구") : ui("이 방에 초대한 봇")));
       const group = room.compare.filter(item => (item.kind === "local") === local);
       if (!group.length) {
-        const link = element("a", "연결 관리에서 자동 응답 봇 추가하기", "team-connect");
+        const link = element("a", ui("연결 관리에서 자동 응답 봇 추가하기"), "team-connect");
         link.href = $("setup-link").href;
         options.append(link);
       }
@@ -332,10 +357,10 @@
           else selected.delete(item.name);
           update();
         };
-        const title = element("strong", item.name);
+        const title = element("strong", recipient(item.name));
         if (!local) title.append(element("small", kinds[item.kind]));
         const info = element("span");
-        info.append(title, element("span", item.role));
+        info.append(title, element("span", roleOf(item)));
         label.append(avatar([item.name]), info, check);
         options.append(label);
       }
@@ -354,7 +379,9 @@
   function openSettings(kind, owner, record) {
     editing = {kind, owner, record};
     const isProject = kind === "project";
-    $("settings-title").textContent = (isProject ? "프로젝트" : "대화방") + (record ? " 설정" : " 만들기");
+    $("settings-title").textContent = english() ?
+      (isProject ? record ? "Project settings" : "New project" : record ? "Room settings" : "New room") :
+      (isProject ? "프로젝트" : "대화방") + (record ? " 설정" : " 만들기");
     $("setting-name").value = record?.name ?? "";
     $("setting-focus").value = record?.focus ?? "";
     $("project-fields").hidden = !isProject;
@@ -374,7 +401,7 @@
         checkbox.value = name;
         checkbox.checked = selected.includes(name);
         const member = workspace.team.find(m => m.name === name);
-        const role = member?.role || (builtins.includes(name) ? "" : "현재 연결 설정 없음");
+        const role = roleOf(member) || (builtins.includes(name) ? "" : ui("현재 연결 설정 없음"));
         label.append(checkbox, element("span", "@" + name + (role ? " · " + role : "")));
         return label;
       }));
@@ -414,11 +441,11 @@
       if (target !== roomId) location.assign(roomURL(target));
       else {
         await loadWorkspace();
-        feedback.textContent = "설정을 저장했습니다.";
+        feedback.textContent = ui("설정을 저장했습니다.");
       }
     } catch (err) {
       if ($("settings").open) $("settings-error").textContent = err.message;
-      else connection("설정을 저장했습니다. 목록을 다시 불러오려면 새로고침하세요.");
+      else connection(ui("설정을 저장했습니다. 목록을 다시 불러오려면 새로고침하세요."));
     } finally {
       saving = false;
       buttons.forEach(el => { el.disabled = false; });
@@ -443,40 +470,40 @@
     const cannotUsePin = factId !== null && !acceptsFact(name);
     let notice = "";
     if (comparing) notice = compareNotice(targets);
-    else if (invalid) notice = direct ? "연결 관리에서 이 봇의 연결을 확인하세요." :
-      "이 방에서 부를 수 없는 팀원입니다. 대화방 설정에서 초대 및 연결 상태를 확인하세요.";
-    else if (emptyTeam) notice = "배정 가능한 팀원이 없습니다. 연결 관리에서 외부 에이전트의 @메인 배정을 켜거나 자동 호출 봇을 초대하세요.";
-    else if (cannotUsePin) notice = "이 대상에게 지식을 전달할 수 없습니다. 팀원 선택에서 다른 대상을 고르거나 첨부를 해제하세요.";
-    else if (name === main) notice = "메인과 담당 봇에 요청, 프로젝트·방 정보, 폴더명과 관련 지식을 보냅니다. 담당 봇에 따라 최근 대화 최대 3건도 포함될 수 있습니다. 배정 가능 · " + invited().filter(automatic).join(", ");
+    else if (invalid) notice = direct ? ui("연결 관리에서 이 봇의 연결을 확인하세요.") :
+      ui("이 방에서 부를 수 없는 팀원입니다. 대화방 설정에서 초대 및 연결 상태를 확인하세요.");
+    else if (emptyTeam) notice = ui("배정 가능한 팀원이 없습니다. 연결 관리에서 외부 에이전트의 @메인 배정을 켜거나 자동 호출 봇을 초대하세요.");
+    else if (cannotUsePin) notice = ui("이 대상에게 지식을 전달할 수 없습니다. 팀원 선택에서 다른 대상을 고르거나 첨부를 해제하세요.");
+    else if (name === main) notice = ui("메인과 담당 봇에 요청, 프로젝트·방 정보, 폴더명과 관련 지식을 보냅니다. 담당 봇에 따라 최근 대화 최대 3건도 포함될 수 있습니다. 배정 가능 · ") + invited().filter(automatic).join(", ");
     else if (direct && !text) notice = "";
-    else if (name === codeBot) notice = "질문, 프로젝트·폴더 정보, 관련 지식과 첨부한 답변을 내 Codex 계정으로 보냅니다." + (direct ? " 이 개인톡의 최근 대화 최대 3건도 포함됩니다." : "");
-    else if (name === "폴더봇" || workspace?.team.some(m => m.name === name && m.kind === "folder")) notice = "@" + name + "이 이 PC에서 프로젝트의 폴더 목록을 조회합니다.";
+    else if (name === codeBot) notice = ui("질문, 프로젝트·폴더 정보, 관련 지식과 첨부한 답변을 내 Codex 계정으로 보냅니다.") + (direct ? ui(" 이 개인톡의 최근 대화 최대 3건도 포함됩니다.") : "");
+    else if (name === "폴더봇" || workspace?.team.some(m => m.name === name && m.kind === "folder")) notice = "@" + name + ui("이 이 PC에서 프로젝트의 폴더 목록을 조회합니다.");
     else if (name) {
       const member = workspace.team.find(m => m.name === name);
-      const route = {device:"기기로", http:"외부 서비스로", mcp:"MCP 도구로", openai:"모델로", codex:"Codex 계정으로", subscription:"로컬 CLI로"};
+      const route = {device:ui("기기로"), http:ui("외부 서비스로"), mcp:ui("MCP 도구로"), openai:ui("모델로"), codex:ui("Codex 계정으로"), subscription:ui("로컬 CLI로")};
       if (member?.kind === "manual") {
-        notice = "요청을 원래 대화에 복사하고 받은 답변을 이 방에 붙여 넣으세요.";
+        notice = ui("요청을 원래 대화에 복사하고 받은 답변을 이 방에 붙여 넣으세요.");
       } else if (member?.kind === "paired") {
-        notice = "요청을 외부 앱 수신함에 보냅니다. 연결된 앱이나 워커가 답을 보내면 이 대화에 표시합니다.";
+        notice = ui("요청을 외부 앱 수신함에 보냅니다. 연결된 앱이나 워커가 답을 보내면 이 대화에 표시합니다.");
       } else if (member?.kind === "device" && member.action !== "codex") {
-        notice = "@" + name + "에 연결된 기기로 작업 요청을 보냅니다. 폴더 조회는 등록된 프로젝트에서 실행하며, Codex 작업에는 질문과 관련 지식도 전달합니다.";
+        notice = "@" + name + ui("에 연결된 기기로 작업 요청을 보냅니다. 폴더 조회는 등록된 프로젝트에서 실행하며, Codex 작업에는 질문과 관련 지식도 전달합니다.");
       } else {
-        notice = "요청, 프로젝트·대화방 정보, 폴더 이름과 관련 지식을 @" + name + "에 연결된 " + (route[member?.kind] || "봇으로") + " 직접 보냅니다.";
-        if (direct || member?.status) notice += " 이 방에서 해당 봇과 나눈 최근 대화 최대 3건도 포함됩니다.";
+        notice = ui("요청, 프로젝트·대화방 정보, 폴더 이름과 관련 지식을 @") + name + ui("에 연결된 ") + (route[member?.kind] || ui("봇으로")) + ui(" 직접 보냅니다.");
+        if (direct || member?.status) notice += ui(" 이 방에서 해당 봇과 나눈 최근 대화 최대 3건도 포함됩니다.");
       }
     }
     const fact = factId === null ? null : room?.facts.find(f => f.id === factId);
-    if (needsCLI) notice = (name === main ? "메인에 사용할 모델을 연결하거나 Codex CLI를 설치하세요. " :
-      "코드봇을 쓰려면 Codex CLI 설치와 로그인 후 봇집을 다시 시작하세요. ") + notice;
+    if (needsCLI) notice = (name === main ? ui("메인에 사용할 모델을 연결하거나 Codex CLI를 설치하세요. ") :
+      ui("코드봇을 쓰려면 Codex CLI 설치와 로그인 후 봇집을 다시 시작하세요. ")) + notice;
     $("setup-link").hidden = !needsCLI;
     $("forward").hidden = !comparing && parentId === null && !fact;
-    $("forward-label").textContent = comparing ? targets.join(" · ") : fact ? "지식 #" + fact.id + " · " + factText(fact) :
-      parentId === null ? "" : "답변 #" + parentId + " 전달";
-    $("cancel").textContent = comparing ? "함께 묻기 해제" : "첨부 해제";
-    $("pick-compare").querySelector("span").textContent = comparing ? "대상 변경" : "함께 묻기";
+    $("forward-label").textContent = comparing ? targets.map(recipient).join(" · ") : fact ? ui("지식 #") + fact.id + " · " + factText(fact) :
+      parentId === null ? "" : ui("답변 #") + parentId + ui(" 전달");
+    $("cancel").textContent = comparing ? ui("함께 묻기 해제") : ui("첨부 해제");
+    $("pick-compare").querySelector("span").textContent = comparing ? ui("대상 변경") : ui("함께 묻기");
     $("pick-team").hidden = document.querySelector("[data-mention]").hidden = comparing;
-    input.placeholder = comparing ? "선택한 대상에게 보낼 메시지" :
-      direct ? direct + "에게 메시지 보내기" : "메모를 쓰거나 @이름으로 팀원을 불러 보세요";
+    input.placeholder = comparing ? ui("선택한 대상에게 보낼 메시지") :
+      direct ? direct + ui("에게 메시지 보내기") : ui("메모를 쓰거나 @이름으로 팀원을 불러 보세요");
     $("codex-note").textContent = notice;
     $("codex-note").hidden = !notice;
     const locked = busy || !room || !channel;
@@ -503,11 +530,11 @@
 
   function mention(name) {
     const message = input.value.trimStart().replace(/^@\S+\s*/, "");
-    draft(name, message || (name === main ? examples[main] : ""), name === codeBot ? parentId : null, factId);
+    draft(name, message || (name === main ? ui(examples[main]) : ""), name === codeBot ? parentId : null, factId);
   }
   for (const btn of document.querySelectorAll("[data-start]")) {
     btn.prepend(avatar([btn.dataset.start]));
-    btn.onclick = () => draft(btn.dataset.start, examples[btn.dataset.start]);
+    btn.onclick = () => draft(btn.dataset.start, ui(examples[btn.dataset.start]));
   }
   for (const btn of document.querySelectorAll("[data-mention]")) btn.onclick = () => mention(btn.dataset.mention);
   $("cancel").onclick = () => {
@@ -531,7 +558,7 @@
   function revealSource(id) {
     const el = $("turn-" + id);
     if (!el) {
-      if (room) feedback.textContent = "이 방에서 원본 메시지를 찾을 수 없습니다.";
+      if (room) feedback.textContent = ui("이 방에서 원본 메시지를 찾을 수 없습니다.");
       return;
     }
     el.focus({preventScroll:true});
@@ -566,24 +593,24 @@
   function askFact(selected) {
     if (busy || !room) {
       changeView(false);
-      feedback.textContent = "메시지 전송이 끝난 뒤 다시 질문하세요.";
+      feedback.textContent = ui("메시지 전송이 끝난 뒤 다시 질문하세요.");
       return;
     }
     const fact = room.facts.find(f => f.id === selected.id);
     if (!fact) {
       changeView(false);
-      feedback.textContent = "선택한 지식이 더 이상 이 방에 없습니다.";
+      feedback.textContent = ui("선택한 지식이 더 이상 이 방에 없습니다.");
       return;
     }
     const target = [codeBot, ...invited(), main].find(acceptsFact);
     if (!target) {
       changeView(false);
-      feedback.textContent = "지식에 관해 질문하려면 대화방 설정에서 연결된 팀원을 먼저 초대하세요.";
+      feedback.textContent = ui("지식에 관해 질문하려면 대화방 설정에서 연결된 팀원을 먼저 초대하세요.");
       (channel?.direct ? input : $("edit-room")).focus();
       return;
     }
     const message = channel?.direct ? input.value.trimStart() : input.value.trimStart().replace(/^@\S+\s*/, "");
-    draft(target, message || "이 지식의 근거와 의미를 설명해 줘.", null, fact.id);
+    draft(target, message || ui("이 지식의 근거와 의미를 설명해 줘."), null, fact.id);
   }
 
   function syncView() {
@@ -612,7 +639,7 @@
         window.BotzipGraph.render($("knowledge"), {room:roomId, facts:room.facts, turns:room.turns,
           onSource:id => changeView(false, id), onAsk:askFact, onChange:graphChanged});
       } else {
-        $("knowledge").textContent = "지식 그래프를 불러올 수 없습니다. 페이지를 새로고침하세요.";
+        $("knowledge").textContent = ui("지식 그래프를 불러올 수 없습니다. 페이지를 새로고침하세요.");
       }
       graphDirty = false;
     }
@@ -632,8 +659,8 @@
       window.BotzipGraph.capture({room:roomId, turn, source, onChange:graphChanged});
     }, "text-action");
     btn.append(glyph("save"));
-    btn.title = "지식으로 저장";
-    btn.setAttribute("aria-label", (source === "body" ? "메시지" : "답변") + " #" + turn.id + " 지식으로 저장");
+    btn.title = ui("지식으로 저장");
+    btn.setAttribute("aria-label", (source === "body" ? ui("메시지") : ui("답변")) + " #" + turn.id + ui(" 지식으로 저장"));
     return btn;
   }
 
@@ -641,12 +668,12 @@
     const btn = button(undefined, async () => {
       try {
         await navigator.clipboard.writeText(text);
-        feedback.textContent = "답변을 복사했습니다.";
+        feedback.textContent = ui("답변을 복사했습니다.");
       } catch {
-        feedback.textContent = "복사 권한이 없습니다. 답변을 선택해 직접 복사하세요.";
+        feedback.textContent = ui("복사 권한이 없습니다. 답변을 선택해 직접 복사하세요.");
       }
     }, "text-action");
-    btn.title = "답변 복사";
+    btn.title = ui("답변 복사");
     btn.setAttribute("aria-label", btn.title);
     btn.append(glyph("copy"));
     return btn;
@@ -656,48 +683,49 @@
     try {
       await refreshRoom();
     } catch {
-      connection("저장한 지식을 다시 불러오는 중입니다.");
+      connection(ui("저장한 지식을 다시 불러오는 중입니다."));
     }
   }
 
   function manualReply(turn, bubble) {
     const panel = element("form", undefined, "manual-reply");
     const service = turn.handoff.service || turn.bot;
-    panel.append(element("p", service + "의 원래 대화에 위 요청을 붙여 넣고, 받은 답변을 여기에 옮기세요."));
+    panel.append(element("p", service + ui("의 원래 대화에 위 요청을 붙여 넣고, 받은 답변을 여기에 옮기세요.")));
     const actions = element("div", undefined, "reply-actions");
     const message = element("span", "", "hint");
     message.setAttribute("role", "status");
-    actions.append(button("요청 복사", async () => {
+    actions.append(button(ui("요청 복사"), async () => {
       try {
         await navigator.clipboard.writeText(turn.body);
-        message.textContent = "요청을 복사했습니다.";
+        message.textContent = ui("요청을 복사했습니다.");
       } catch {
         const range = document.createRange();
         range.selectNodeContents(bubble);
         const selection = window.getSelection();
         selection.removeAllRanges();
         selection.addRange(range);
-        message.textContent = "요청을 선택했습니다. 복사한 뒤 원래 대화에 붙여 넣으세요.";
+        message.textContent = ui("요청을 선택했습니다. 복사한 뒤 원래 대화에 붙여 넣으세요.");
       }
     }, "secondary"));
     if (URL.canParse(turn.handoff.url)) {
       const url = new URL(turn.handoff.url);
       if (url.protocol === "https:" && !url.username && !url.password) {
-        const link = element("a", service + " 대화 열기 ↗", "source-link");
+        const link = element("a", service + ui(" 대화 열기 ↗"), "source-link");
         link.href = url.href;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
         actions.append(link);
       }
     }
-    const label = element("label", service + "에서 받은 답변");
+    const label = element("label", service + ui("에서 받은 답변"));
     const field = element("textarea");
     field.id = "manual-reply-" + turn.id;
+    field.value = $(field.id)?.value || "";
     field.rows = 3;
     field.maxLength = 16000;
     field.required = true;
     label.htmlFor = field.id;
-    const submit = element("button", "이 요청에 답변 저장", "secondary");
+    const submit = element("button", ui("이 요청에 답변 저장"), "secondary");
     submit.type = "submit";
     panel.append(actions, label, field, submit, message);
     panel.onsubmit = async event => {
@@ -708,13 +736,13 @@
       submit.disabled = field.readOnly = true;
       try {
         await api("/api/connections/reply", {room:roomId, turn:turn.id, reply});
-        message.textContent = "답변을 저장했습니다. 대화 기록을 갱신합니다.";
+        message.textContent = ui("답변을 저장했습니다. 대화 기록을 갱신합니다.");
       } catch (err) {
         message.textContent = err.message;
         submit.disabled = field.readOnly = false;
         return;
       }
-      await refreshRoom().catch(() => connection("저장한 답변을 다시 불러오는 중입니다."));
+      await refreshRoom().catch(() => connection(ui("저장한 답변을 다시 불러오는 중입니다.")));
     };
     return panel;
   }
@@ -722,9 +750,9 @@
   function saveComparison(turn) {
     // Indent untrusted messages as literal Markdown blocks, including embedded HTML and image URLs.
     const literal = text => text.replace(/^/gm, "    ");
-    const sections = ["# 함께 묻기", "## 메시지", literal(turn.body)];
+    const sections = [ui("# 함께 묻기"), ui("## 메시지"), literal(turn.body)];
     for (const task of turn.tasks) {
-      sections.push("## " + task.agent + " · " + statusLabels[task.status], literal(task.result));
+      sections.push("## " + recipient(task.agent) + " · " + ui(statusLabels[task.status]), literal(task.result));
     }
     const link = element("a");
     link.href = URL.createObjectURL(new Blob([sections.join("\n\n") + "\n"], {type:"text/markdown;charset=utf-8"}));
@@ -735,15 +763,17 @@
 
   function comparison(turn) {
     const results = element("section", undefined, "comparison");
-    results.setAttribute("aria-label", "함께 묻기 결과");
+    results.setAttribute("aria-label", ui("함께 묻기 결과"));
     const header = element("div", undefined, "result-head");
-    const status = element("strong", turn.reply || "함께 묻는 중…");
+    const count = turn.tasks.filter(t => t.status === "done").length;
+    const summary = english() ? "Ask together · " + count + "/" + turn.tasks.length : turn.reply;
+    const status = element("strong", turn.status === "pending" ? ui("함께 묻는 중…") : summary);
     status.setAttribute("role", "status");
     header.append(glyph("compare"), status);
     if (turn.status !== "pending") {
-      const again = button("다시 묻기", () => startCompare(turn.tasks.map(t => t.agent), turn.body), "text-action handoff");
-      const save = button("Markdown 저장", () => saveComparison(turn), "text-action");
-      save.title = "Markdown 저장";
+      const again = button(ui("다시 묻기"), () => startCompare(turn.tasks.map(t => t.agent), turn.body), "text-action handoff");
+      const save = button(ui("Markdown 저장"), () => saveComparison(turn), "text-action");
+      save.title = ui("Markdown 저장");
       save.setAttribute("aria-label", save.title);
       save.replaceChildren(glyph("download"), element("span", save.title));
       header.append(again, save);
@@ -753,15 +783,15 @@
       const card = element("div", undefined, "answer");
       card.dataset.status = task.status;
       const title = element("div", undefined, "result-head");
-      title.append(avatar([task.agent]), element("strong", task.agent));
+      title.append(avatar([task.agent]), element("strong", recipient(task.agent)));
       if (task.status === "done") {
         const copy = copyButton(task.result);
-        copy.setAttribute("aria-label", task.agent + " 답변 복사");
+        copy.setAttribute("aria-label", recipient(task.agent) + ui(" 답변 복사"));
         title.append(copy);
       } else {
-        title.append(element("small", statusLabels[task.status]));
+        title.append(element("small", ui(statusLabels[task.status])));
       }
-      card.append(title, element("p", task.result || "답변을 기다리고 있어요."));
+      card.append(title, element("p", task.result || ui("답변을 기다리고 있어요.")));
       results.append(card);
     }
     return results;
@@ -771,16 +801,16 @@
     const box = element("article", undefined, "turn");
     box.id = "turn-" + turn.id;
     box.tabIndex = -1;
-    box.setAttribute("aria-label", "메시지 #" + turn.id);
+    box.setAttribute("aria-label", ui("메시지 #") + turn.id);
     const stamp = new Date(turn.created * 1000);
-    const time = element("time", stamp.toLocaleString("ko-KR", {month:"short", day:"numeric", hour:"2-digit", minute:"2-digit"}));
+    const time = element("time", stamp.toLocaleString(document.documentElement.lang, {month:"short", day:"numeric", hour:"2-digit", minute:"2-digit"}));
     time.dateTime = stamp.toISOString();
     const author = element("div", undefined, "author");
-    author.append(time, element("strong", delegated ? "@메인 · 작업 배정" : "나"));
+    author.append(time, element("strong", delegated ? ui("@메인 · 작업 배정") : ui("나")));
     const bubble = element("p", turn.body, "bubble");
     box.append(author, bubble);
     const actions = element("div", undefined, "user-actions");
-    if (turn.parent) actions.append(sourceLink((delegated ? "@메인 요청 #" : "원래 답변 #") + turn.parent + " 보기", turn.parent));
+    if (turn.parent) actions.append(sourceLink((delegated ? ui("@메인 요청 #") : ui("원래 답변 #")) + turn.parent + ui(" 보기"), turn.parent));
     if (turn.body && window.BotzipGraph) author.prepend(captureButton(turn, "body"));
     if (actions.childElementCount) box.append(actions);
     if (!turn.bot) return box;
@@ -796,20 +826,20 @@
     if (turn.status === "waiting_user" && turn.handoff) {
       content.append(manualReply(turn, bubble));
     } else if (turn.status === "waiting_agent") {
-      content.append(element("p", "외부 앱의 응답을 기다리는 중입니다."));
+      content.append(element("p", ui("외부 앱의 응답을 기다리는 중입니다.")));
     } else {
       if (turn.handoff && turn.handoff.kind !== "paired" && turn.status === "done") {
-        content.append(element("span", "사용자 전달", "step-status"));
+        content.append(element("span", ui("사용자 전달"), "step-status"));
       }
-      content.append(element("p", turn.status === "pending" ? "답변을 작성하고 있습니다…" : turn.reply,
+      content.append(element("p", turn.status === "pending" ? ui("답변을 작성하고 있습니다…") : turn.reply,
         turn.status === "error" ? "error" : ""));
     }
     if (turn.tasks?.length) {
       const steps = element("ol", undefined, "steps");
-      steps.setAttribute("aria-label", "팀 작업 단계");
+      steps.setAttribute("aria-label", ui("팀 작업 단계"));
       for (const task of turn.tasks) {
         const li = element("li");
-        li.append(element("b", task.agent), element("span", statusLabels[task.status] || task.status, "step-status"),
+        li.append(element("b", task.agent), element("span", ui(statusLabels[task.status]) || task.status, "step-status"),
           element("p", task.instruction));
         if (task.result) li.append(element("p", task.result, "step-result"));
         steps.append(li);
@@ -820,17 +850,17 @@
       const list = element("ul", undefined, "citations");
       for (const fact of turn.evidence) {
         const item = element("li");
-        item.append(sourceLink("지식 #" + fact.id + " · " + factText(fact) + " · 원문 #" + fact.turn, fact.turn));
+        item.append(sourceLink(ui("지식 #") + fact.id + " · " + factText(fact) + ui(" · 원문 #") + fact.turn, fact.turn));
         list.append(item);
       }
-      content.append(element("strong", "참고한 지식"), list);
+      content.append(element("strong", ui("참고한 지식")), list);
     }
     if (turn.status === "done" && turn.reply) {
       const tools = element("div", undefined, "reply-actions");
       tools.append(copyButton(turn.reply));
       if (window.BotzipGraph) tools.append(captureButton(turn, "reply"));
-      if (isFolder && available(codeBot)) tools.append(button(codeBot + "에게 전달",
-        () => draft(codeBot, "이 폴더 목록을 바탕으로 프로젝트 구조를 설명해 줘.", turn.id), "handoff text-action"));
+      if (isFolder && available(codeBot)) tools.append(button(codeBot + ui("에게 전달"),
+        () => draft(codeBot, ui("이 폴더 목록을 바탕으로 프로젝트 구조를 설명해 줘."), turn.id), "handoff text-action"));
       content.append(tools);
     }
     reply.append(avatar([turn.bot]), content);
@@ -847,7 +877,7 @@
     for (const turn of room.turns) {
       ids.add(turn.id);
       const delegated = mainTurns.has(turn.parent);
-      const key = JSON.stringify([turn, available(codeBot), delegated]);
+      const key = JSON.stringify([turn, available(codeBot), delegated, english()]);
       if (turnKeys.get(turn.id) === key) continue;
       turnKeys.set(turn.id, key);
       const old = $("turn-" + turn.id);
@@ -880,7 +910,7 @@
     }
     const data = await readJSON(response);
     if (request !== revision) return;
-    if (data.room !== roomId) throw Error("요청한 대화방의 응답을 확인할 수 없습니다.");
+    if (data.room !== roomId) throw Error(ui("요청한 대화방의 응답을 확인할 수 없습니다."));
     roomTag = response.headers.get("ETag");
     data.facts ??= [];
     const nextTurns = JSON.stringify(data.turns), nextFacts = JSON.stringify(data.facts);
@@ -894,7 +924,7 @@
       url.searchParams.delete("mention");
       history.replaceState(null, "", url);
       if (available(name)) draft(name, "");
-      else feedback.textContent = "이 방의 팀원 목록에서 초대 상태를 확인하세요.";
+      else feedback.textContent = ui("이 방의 팀원 목록에서 초대 상태를 확인하세요.");
     }
     if (cliChanged) cliState();
     if (cliChanged || optionsChanged) controls();
@@ -907,7 +937,7 @@
     if ((factId !== null && !room.facts.some(f => f.id === factId)) ||
         (parentId !== null && !room.turns.some(t => t.id === parentId && t.status === "done" && t.reply))) {
       parentId = factId = null;
-      feedback.textContent = "첨부한 자료가 사라져 해제했습니다. 전송할 내용을 확인하세요.";
+      feedback.textContent = ui("첨부한 자료가 사라져 해제했습니다. 전송할 내용을 확인하세요.");
     }
     syncView();
     controls();
@@ -921,23 +951,24 @@
     if (!retry || retry.body !== body || retry.parent !== parentId || (retry.fact ?? null) !== factId ||
         JSON.stringify(retry.compare ?? []) !== JSON.stringify(targets)) {
       retry = {body, room:roomId, parent:parentId, token:crypto.randomUUID()};
+      if (english()) retry.language = "en";
       if (factId !== null) retry.fact = factId;
       if (targets.length) retry.compare = targets;
     }
     busy = true;
     controls();
-    feedback.textContent = "보내는 중…";
+    feedback.textContent = ui("보내는 중…");
     try {
       await api("/api/messages", retry);
       retry = null;
       targets = [];
       input.value = "";
       parentId = factId = null;
-      feedback.textContent = "대화가 저장되었습니다.";
-      await refreshRoom().catch(() => connection("저장한 대화를 다시 불러오는 중입니다."));
+      feedback.textContent = ui("대화가 저장되었습니다.");
+      await refreshRoom().catch(() => connection(ui("저장한 대화를 다시 불러오는 중입니다.")));
       loadWorkspace().catch(workspaceError);
     } catch (err) {
-      feedback.textContent = err instanceof TypeError ? "서버 연결을 확인한 뒤 다시 보내세요." : err.message;
+      feedback.textContent = err instanceof TypeError ? ui("서버 연결을 확인한 뒤 다시 보내세요.") : err.message;
     } finally {
       busy = false;
       controls();
@@ -952,9 +983,9 @@
         await loadWorkspace().catch(workspaceError);
       }
       if (channel) await refreshRoom();
-      else if (workspace) connection("대화방을 찾을 수 없습니다. 채팅 목록에서 대화방을 선택하세요.");
+      else if (workspace) connection(ui("대화방을 찾을 수 없습니다. 채팅 목록에서 대화방을 선택하세요."));
     } catch (err) {
-      connection(err instanceof TypeError ? "로컬 서버에 연결할 수 없습니다." : err.message);
+      connection(err instanceof TypeError ? ui("로컬 서버에 연결할 수 없습니다.") : err.message);
     } finally {
       setTimeout(watch, document.hidden ? 6000 : 1500);
     }

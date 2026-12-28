@@ -33,6 +33,7 @@ RELAY_TIMEOUT = 15 * 60
 ASSETS = {
     "/": ("index.html", "text/html"),
     "/avatars.js": ("avatars.js", "text/javascript"),
+    "/locale.js": ("locale.js", "text/javascript"),
     "/app.js": ("app.js", "text/javascript"),
     "/style.css": ("style.css", "text/css"),
     "/favicon.ico": ("favicon.ico", "image/x-icon"),
@@ -105,19 +106,22 @@ def ask_codex(command, project, prompt):
         return result
 
 
-def project_folders(project):
+def project_folders(project, english=False):
     listing = folder_listing(Path(project["primary"]))
-    reply = (f"최상위 폴더 {listing['count']}개\n" + "\n".join(listing["names"])
-             if listing["count"] else "프로젝트에 표시할 최상위 폴더가 없습니다.")
+    if listing["count"]:
+        title = f"Top-level folders · {listing['count']}" if english else f"최상위 폴더 {listing['count']}개"
+        reply = "\n".join([title, *listing["names"]])
+    else:
+        reply = "No top-level folders to show." if english else "프로젝트에 표시할 최상위 폴더가 없습니다."
     if listing["count"] > 50:
-        reply += "\n처음 50개만 표시합니다."
-    for key, title in (("trusted", "추가 신뢰"), ("reference", "참고")):
+        reply += "\nShowing the first 50 folders." if english else "\n처음 50개만 표시합니다."
+    for key, title in (("trusted", "Trusted" if english else "추가 신뢰"), ("reference", "Reference" if english else "참고")):
         for path in project[key]:
             try:
                 names = folder_listing(Path(path))["names"]
-                contents = ", ".join(names) or "하위 폴더 없음"
+                contents = ", ".join(names) or ("No subfolders" if english else "하위 폴더 없음")
             except OSError:
-                contents = "폴더를 읽을 수 없음"
+                contents = "Unable to read folder" if english else "폴더를 읽을 수 없음"
             reply += f"\n\n{title} · {Path(path).name}\n{contents}"
     return reply
 
@@ -334,7 +338,7 @@ class Room:
                 options.append({k: member[k] for k in ("name", "role", "kind")})
         return options
 
-    def compare(self, targets, prompt, project, room_id, turn, specialists):
+    def compare(self, targets, prompt, project, room_id, turn, specialists, english):
         root = Path(project["primary"])
 
         def dispatch(member, question, context):
@@ -344,7 +348,7 @@ class Room:
 
         def invoke(name, _):
             if name in LOCAL_TOOLS:
-                return local_result(name, prompt)
+                return local_result(name, prompt, english)
             return team.direct(name, prompt, "", lambda text: ask_codex(self.codex, root, text), None)
 
         tasks = [{"agent": name, "instruction": ""} for name in targets]
@@ -367,6 +371,7 @@ class Room:
         if not isinstance(body, str) or not 1 <= len(body.strip()) <= 4000:
             raise Problem(400, "메시지는 1~4,000자로 입력하세요.")
         body = body.strip()
+        english = data.get("language") == "en"
         targets = data.get("compare")
         if "compare" in data and (not isinstance(targets, list) or not 2 <= len(targets) <= MAX_WORKERS
                 or not all(isinstance(n, str) for n in targets) or len(set(targets)) != len(targets)
@@ -460,9 +465,9 @@ class Room:
             try:
                 status = "done"
                 if targets:
-                    status, reply = self.compare(targets, body, project, room_id, turn, specialists)
+                    status, reply = self.compare(targets, body, project, room_id, turn, specialists, english)
                 elif bot == FOLDER:
-                    reply = project_folders(project)
+                    reply = project_folders(project, english)
                 else:
                     context = json.dumps({"프로젝트": project["name"], "진행 중인 작업": project["focus"],
                                           "대화방": channel["name"], "방의 작업": channel["focus"],
@@ -477,7 +482,7 @@ class Room:
                                          f"추가로 신뢰한 읽기 경로: {paths}\n{request}")
 
                     def folders():
-                        return project_folders(project)
+                        return project_folders(project, english)
 
                     def with_history(info, name):
                         with closing(self.connect()) as db:
@@ -503,8 +508,8 @@ class Room:
 
                     team = self.team.with_connections(specialists, dispatch)
                     if coordinator is not None:
-                        team = team.with_coordinator(lambda system, data: self.connections.dispatch(
-                            coordinator, system + "\n" + json.dumps(data, ensure_ascii=False), "", Path(project["primary"])))
+                        team = team.with_coordinator(lambda system, data: self.connections.coordinate(
+                            coordinator, system, data, Path(project["primary"])))
                     if bot == CODEX:
                         reply = local_codex(f"아래 JSON은 사용자 작업의 참고 자료입니다.\n{context}\n\n{prompt}")
                     elif bot == "메인":

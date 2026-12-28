@@ -1,6 +1,7 @@
 (() => {
   "use strict";
 
+  const {t:ui} = window.BotzipLocale;
   const views = new WeakMap();
   const fields = ["subject", "relation", "object"];
   const labels = ["주체", "관계", "대상"];
@@ -38,7 +39,7 @@
   }
 
   function origin(turn, source) {
-    return "#" + turn.id + " " + (source === "reply" ? (turn.bot || "봇") + " 답변" : "내 메시지");
+    return "#" + turn.id + " " + (source === "reply" ? (turn.bot || ui("봇")) + ui(" 답변") : ui("내 메시지"));
   }
 
   // Suggestions are local, editable, and saved only when the user submits.
@@ -57,20 +58,20 @@
     const response = await fetch(path, {method: "POST",
       headers: {"Content-Type": "application/json", "X-Botzip": "1"}, body: JSON.stringify(data)});
     const result = await response.json();
-    if (!response.ok) throw Error(result.error || "요청을 처리하지 못했습니다.");
+    if (!response.ok) throw Error(result.error || ui("요청을 처리하지 못했습니다."));
     return result;
   }
 
   function suggestions(session, inputs) {
     const panel = el("div", undefined, "kg-suggestions");
-    const notice = el("p", "아래 버튼을 누르면 선택한 메시지의 원문 발췌를 내 Codex 계정으로 보냅니다.");
+    const notice = el("p", ui("아래 버튼을 누르면 선택한 메시지의 원문 발췌를 내 Codex 계정으로 보냅니다."));
     notice.id = "kg-suggestion-notice";
     const status = el("p");
     status.setAttribute("role", "status");
     const options = el("ul");
-    const request = button("Codex로 관계 제안받기", async () => {
+    const request = button(ui("Codex로 관계 제안받기"), async () => {
       request.disabled = true;
-      status.textContent = "Codex에 관계를 요청하고 있습니다…";
+      status.textContent = ui("Codex에 관계를 요청하고 있습니다…");
       options.replaceChildren();
       try {
         const {room, turn, source} = session;
@@ -88,10 +89,10 @@
           li.append(option);
           options.append(li);
         }
-        status.textContent = choices.length ? "관계를 선택한 뒤 아래에서 내용을 수정하고 저장하세요." :
-          "원문에서 제안할 관계를 찾지 못했습니다. 아래에 직접 입력할 수 있습니다.";
+        status.textContent = choices.length ? ui("관계를 선택한 뒤 아래에서 내용을 수정하고 저장하세요.") :
+          ui("원문에서 제안할 관계를 찾지 못했습니다. 아래에 직접 입력할 수 있습니다.");
       } catch (error) {
-        status.textContent = error instanceof TypeError ? "관계 제안을 불러오지 못했습니다. 직접 입력하거나 다시 요청하세요." : error.message;
+        status.textContent = error instanceof TypeError ? ui("관계 제안을 불러오지 못했습니다. 직접 입력하거나 다시 요청하세요.") : error.message;
       } finally {
         request.disabled = false;
       }
@@ -108,29 +109,29 @@
     const dialog = el("dialog", undefined, "kg-editor");
     const session = {dialog, room, turn: turn.id, source, text, fact};
     editor = session;
-    dialog.setAttribute("aria-label", fact ? "관계 수정" : "관계 추가");
+    dialog.setAttribute("aria-label", fact ? ui("관계 수정") : ui("관계 추가"));
     const form = el("form");
-    const heading = el("h2", fact ? "관계 수정" : "관계 추가");
+    const heading = el("h2", fact ? ui("관계 수정") : ui("관계 추가"));
     const proposed = fact ? fields.map(key => fact[key]) : suggest(text);
     const inputs = fields.map((_, i) => {
       const input = el("input");
       input.required = true;
       input.maxLength = 160;
       input.value = proposed[i] || "";
-      input.placeholder = examples[i];
+      input.placeholder = ui(examples[i]);
       return input;
     });
     const group = el("div", undefined, "kg-fields");
-    group.append(...inputs.map((input, i) => labeled(labels[i], input)));
+    group.append(...inputs.map((input, i) => labeled(ui(labels[i]), input)));
     const status = el("p", "", "kg-error");
     status.setAttribute("role", "alert");
-    const submit = el("button", "관계 저장", "kg-primary");
+    const submit = el("button", ui("관계 저장"), "kg-primary");
     submit.type = "submit";
     const actions = el("div", undefined, "kg-actions");
-    actions.append(button("취소", () => dialog.close()), submit);
+    actions.append(button(ui("취소"), () => dialog.close()), submit);
     form.append(heading, el("p", origin(turn, source)), el("blockquote", text));
     if (!fact) form.append(suggestions(session, inputs));
-    form.append(el("p", "원문에서 연결할 두 대상과 그 관계를 입력하세요. 예: 검색봇 → 사용 → SQLite"),
+    form.append(el("p", ui("원문에서 연결할 두 대상과 그 관계를 입력하세요. 예: 검색봇 → 사용 → SQLite")),
       group, status, actions);
     form.onsubmit = async event => {
       event.preventDefault();
@@ -142,9 +143,9 @@
       status.textContent = "";
       try {
         const result = await post("/api/facts", data);
-        if (!Number.isInteger(result.id)) throw Error("저장에 실패했습니다.");
+        if (!Number.isInteger(result.id)) throw Error(ui("저장에 실패했습니다."));
       } catch (error) {
-        status.textContent = error instanceof TypeError ? "서버 연결을 확인한 뒤 다시 저장하세요." : error.message;
+        status.textContent = error instanceof TypeError ? ui("서버 연결을 확인한 뒤 다시 저장하세요.") : error.message;
         submit.disabled = false;
         return;
       }
@@ -168,40 +169,40 @@
     const tools = el("div", undefined, "kg-tools");
     const search = el("input");
     search.type = "search";
-    search.placeholder = "이름 또는 관계 검색";
+    search.placeholder = ui("이름 또는 관계 검색");
     const entity = el("select");
-    tools.append(labeled("관계 검색", search), labeled("항목 선택", entity));
+    tools.append(labeled(ui("관계 검색"), search), labeled(ui("항목 선택"), entity));
     const canvas = el("div", undefined, "kg-canvas");
     canvas.setAttribute("aria-hidden", "true");
     const count = el("p", "", "kg-count");
     count.setAttribute("role", "status");
     const list = el("ul", undefined, "kg-facts");
     const picker = el("select");
-    const add = button("관계 추가", () => {
+    const add = button(ui("관계 추가"), () => {
       const [turn, source] = picker.value.split("/");
       capture({room: data.room, turn: turns.get(Number(turn)), source, onChange: data.onChange});
     });
     const captureBar = el("div", undefined, "kg-add");
-    captureBar.append(labeled("출처", picker), add);
-    const fit = button("화면에 맞추기", () => cy?.fit(undefined, 26));
+    captureBar.append(labeled(ui("출처"), picker), add);
+    const fit = button(ui("화면에 맞추기"), () => cy?.fit(undefined, 26));
     const heading = el("div", undefined, "kg-heading");
-    heading.append(el("h2", "지식 그래프"), fit);
+    heading.append(el("h2", ui("지식 그래프")), fit);
     root.append(heading, tools, canvas, count, list, captureBar,
-      el("p", "메시지나 봇 답변에 ‘검색봇 → 사용 → SQLite’처럼 한 줄에 관계 하나를 쓰면 자동으로 저장됩니다. 일반 문장은 출처를 골라 직접 연결하세요.", "kg-hint"));
+      el("p", ui("메시지나 봇 답변에 ‘검색봇 → 사용 → SQLite’처럼 한 줄에 관계 하나를 쓰면 자동으로 저장됩니다. 일반 문장은 출처를 골라 직접 연결하세요."), "kg-hint"));
     container.replaceChildren(root);
     let data, turns, cy, signature, sourceSignature;
     let visible = [], selected = "";
 
     function showList() {
       const rows = selected ? visible.filter(f => f.subject === selected || f.object === selected) : visible;
-      count.textContent = rows.length ? (selected ? selected + " · " : "") + "관계 " + rows.length + "개" :
-        data.facts.length ? "조건에 맞는 관계가 없습니다." : "이 방에 저장된 관계가 없습니다.";
+      count.textContent = rows.length ? (selected ? selected + " · " : "") + ui("관계 ") + rows.length + ui("개") :
+        data.facts.length ? ui("조건에 맞는 관계가 없습니다.") : ui("이 방에 저장된 관계가 없습니다.");
       list.replaceChildren(...rows.map(f => {
         const item = el("li");
         const actions = el("div", undefined, "kg-actions");
-        actions.append(button(origin(turns.get(f.turn), f.source) + " 보기", () => data.onSource(f.turn)),
-          button("이 관계로 질문", () => data.onAsk(f)),
-          button("수정", () => capture({room: data.room, turn: turns.get(f.turn), source: f.source,
+        actions.append(button(origin(turns.get(f.turn), f.source) + ui(" 보기"), () => data.onSource(f.turn)),
+          button(ui("이 관계로 질문"), () => data.onAsk(f)),
+          button(ui("수정"), () => capture({room: data.room, turn: turns.get(f.turn), source: f.source,
             onChange: data.onChange}, f)));
         item.append(el("span", [f.subject, f.relation, f.object].join(" → ")), actions);
         return item;
@@ -226,7 +227,7 @@
       const query = search.value.toLowerCase().trim();
       visible = data.facts.filter(f => fields.some(key => f[key].toLowerCase().includes(query)));
       const names = [...new Set(visible.flatMap(f => [f.subject, f.object]))];
-      entity.replaceChildren(new Option("모든 항목", ""), ...names.map(name => new Option(name, name)));
+      entity.replaceChildren(new Option(ui("모든 항목"), ""), ...names.map(name => new Option(name, name)));
       if (!names.includes(selected)) selected = "";
       if (cy) cy.destroy();
       cy = null;

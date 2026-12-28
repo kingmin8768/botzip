@@ -106,8 +106,8 @@
 .agent-panel a { color:var(--strong); }
 #relay-setup,#dots-setup { margin-top:16px; padding:16px; border:1px solid var(--line); border-radius:12px; }
 #relay-setup h3,#dots-setup h3 { margin:0 0 8px; }
-#relay-setup .check { display:flex; align-items:flex-start; gap:9px; }
-#relay-setup .check input[type="checkbox"] { width:17px; height:17px; min-height:17px; margin:3px 0 0; flex:none; accent-color:var(--accent); }
+:is(#relay-setup,#create-form) .check { display:flex; align-items:flex-start; gap:9px; }
+:is(#relay-setup,#create-form) .check input[type="checkbox"] { width:17px; height:17px; min-height:17px; margin:3px 0 0; flex:none; accent-color:var(--accent); }
 #dots-oauth { margin-top:14px; }
 #dots-owner-toggle { margin-top:7px; }
 .agent-prompt-box { margin-top:16px; padding:16px; border:1px solid var(--line); border-radius:12px; background:var(--paper); }
@@ -187,6 +187,7 @@
   #quick-start { padding:14px; }
   #presets { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
   #presets .secondary { padding-inline:6px; min-height:44px; }
+  #presets .secondary:last-child { grid-column:1/-1; }
   .connect-page :is(button,summary,.rail nav a) { min-height:44px; }
   .connect-content :is(input,textarea,select) { font-size:16px; }
   #create-form,#bot-form,#automatic-form,#pair-steps { padding:16px; }

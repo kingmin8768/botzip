@@ -24,7 +24,8 @@ import workspace
 
 
 WINDOWS_STORAGE = os.name == "nt"
-LOCAL_MODELS = {"Ollama": "http://127.0.0.1:11434/v1", "LM Studio": "http://127.0.0.1:1234/v1"}
+LOCAL_MODELS = {"Ollama": "http://127.0.0.1:11434/v1", "LM Studio": "http://127.0.0.1:1234/v1",
+                "llama.cpp": "http://127.0.0.1:8080/v1"}
 
 
 def install(db):
@@ -97,7 +98,7 @@ def _validated(raw, data_dir):
     if not isinstance(raw, dict):
         raise ValueError("연결 유형을 선택하세요.")
     kind = raw.get("kind")
-    fields = {"subscription": {"runner"}, "openai": {"url", "model", "timeout_seconds"}, "http": {"url"},
+    fields = {"subscription": {"runner"}, "openai": {"url", "model", "timeout_seconds", "structured_plans"}, "http": {"url"},
               "device": {"host", "project", "platform", "action"},
               "manual": {"service", "url"}, "paired": {"service"},
               "mcp": {"local", "url", "tool", "field", "args"}}
@@ -114,10 +115,9 @@ def _validated(raw, data_dir):
                 raise ValueError("고정 인수는 요청 필드를 제외한 8 KiB 이하의 JSON 객체여야 합니다.")
             spec["args"] = args
     elif kind in ("openai", "http", "device"):
-        spec.update({k: workspace.label(v, 2048) for k, v in raw.items()
-                     if k not in ("kind", "timeout_seconds")})
-        if "timeout_seconds" in raw:
-            spec["timeout_seconds"] = raw["timeout_seconds"]
+        for key, value in raw.items():
+            if key != "kind":
+                spec[key] = value if key in ("timeout_seconds", "structured_plans") else workspace.label(value, 2048)
         team._validate({**spec, "name": "연결", "role": "연결 확인"})
     elif kind == "subscription":
         runner = workspace.label(raw.get("runner"), 100)
@@ -245,12 +245,15 @@ class Connections:
             return subscription.call(spec["runner"], prompt + json.dumps(data, ensure_ascii=False),
                                      project, self.data_dir)
         if kind == "openai":
+            if spec.get("probe"):
+                prompt = "Return exactly the verification code in the instruction. No explanations or punctuation."
+                data = {"instruction": question}
             return team._answer(spec, prompt, data, None, token)
         if kind == "http":
             return team._result(team._http(spec, data, token).get("reply"))
         raise ValueError("이 연결은 기존 비서에서 요청을 받아 답합니다.")
 
-    def dispatch(self, spec, question, context, project):
+    def verified_key(self, spec):
         with closing(self.db()) as db:
             row = _resource(db, spec["connection_id"])
             if self.status(db, row) != "verified":
@@ -260,8 +263,15 @@ class Connections:
                 current = self.automatic_target(db, source["id"]) or source
                 if source["status"] == "disconnected" or current["id"] != row["id"]:
                     raise ValueError("이 봇의 자동 실행 연결이 변경되었습니다.")
-            key = self.key(row)
-        return self.invoke(spec, question, context, project, key)
+            return self.key(row)
+
+    def dispatch(self, spec, question, context, project):
+        return self.invoke(spec, question, context, project, self.verified_key(spec))
+
+    def coordinate(self, spec, system, data, project):
+        if spec["kind"] == "openai":
+            return team._answer(spec, system, data, None, self.verified_key(spec))
+        return self.dispatch(spec, system + "\n" + json.dumps(data, ensure_ascii=False), "", project)
 
     def models(self, data):
         provider = data.get("provider")
@@ -344,10 +354,11 @@ class Connections:
             status, detail = "verified", "봇 서버에서 선택한 작업 도구와 입력 형식을 확인했습니다."
         else:
             marker = "BOTZIP-" + secrets.token_hex(5)
+            check = (f"Reply with only this code: {marker}" if kind == "openai" else
+                     f"도구를 사용하지 말고 확인 문자열 {marker} 만 답하세요.")
             with tempfile.TemporaryDirectory() as empty:
-                answer = self.invoke({**spec, "name": "연결확인", "role": "연결 응답 확인"},
-                                     f"도구를 사용하지 말고 확인 문자열 {marker} 만 답하세요.",
-                                     "", Path(empty), token)
+                answer = self.invoke({**spec, "name": "연결확인", "role": "연결 응답 확인", "probe": True},
+                                     check, "", Path(empty), token)
             if not isinstance(answer, str) or not answer.strip():
                 raise ValueError("연결 대상이 빈 응답을 반환했습니다.")
             if kind in ("subscription", "openai") and answer.strip() != marker:

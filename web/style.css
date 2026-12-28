@@ -36,6 +36,11 @@ input,textarea { caret-color:var(--accent); }
 .brand,.wordmark { color:var(--ink); font-weight:840; font-size:23px; letter-spacing:-.035em; }
 #new-project,#new-room { font-size:13px; color:var(--muted); gap:3px; padding:6px; border-radius:8px; }
 #new-room { color:var(--accent); }
+#language { margin-left:auto; padding:6px 4px; font-size:13px; color:var(--muted); }
+#language:hover { color:var(--strong); text-decoration:underline; }
+:lang(en) .brand-row { gap:4px; padding-inline:12px; }
+:lang(en) #new-project { padding-inline:2px; }
+:lang(en) .brand { font-size:21px; }
 #new-project:hover,#new-room:hover { color:var(--strong); background:var(--mint); }
 .inbox-tools { padding:0 16px 8px; }
 .project-picker,.chat-search { display:flex; gap:8px; align-items:center; width:100%; min-height:42px; border-radius:10px; font-size:14px; }

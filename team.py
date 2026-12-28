@@ -103,7 +103,9 @@ def _validate(spec, *, coordinator=False):
         keys.update(("url", "timeout_seconds", "api_key_env"))
         _endpoint(spec.get("url"))
         if kind == "openai":
-            keys.add("model")
+            keys.update(("model", "structured_plans"))
+            if not isinstance(spec.get("structured_plans", False), bool):
+                raise ValueError("업무 계획 형식은 true 또는 false로 지정하세요.")
             if not _valid_text(spec.get("model"), 200):
                 raise ValueError("모델 이름을 지정하세요.")
         timeout = spec.get("timeout_seconds", 30)
@@ -148,7 +150,8 @@ def _request(url, payload, headers, timeout):
                     if response.status != 200:
                         hint = {401: "인증 키를 확인하세요.", 403: "해당 서비스의 접근 권한을 확인하세요.",
                                 404: "요청할 URL의 경로와 모델 ID를 확인하세요.",
-                                429: "사용량 한도를 확인하고 잠시 후 다시 시도하세요."}
+                                429: "사용량 한도를 확인하고 잠시 후 다시 시도하세요.",
+                                503: "서버가 준비되지 않았습니다. 모델이 로드된 뒤 다시 시도하세요."}
                         raise TeamError(f"HTTP {response.status} · " + hint.get(response.status, "서비스 상태를 확인하세요."))
                     expected = response.length
                     raw = response.read(MAX_RESPONSE + 1)
@@ -204,6 +207,16 @@ def _http(spec, body, token=None):
     return data
 
 
+def plan_format(specialists):
+    names = [s["name"] for s in specialists]
+    task = {"type": "object", "additionalProperties": False, "required": ["agent", "instruction"],
+            "properties": {"agent": {"type": "string", "enum": names},
+                           "instruction": {"type": "string", "minLength": 1, "maxLength": 2000}}}
+    tasks = {"type": "array", "minItems": 1, "maxItems": min(len(names), MAX_WORKERS), "items": task}
+    schema = {"type": "object", "additionalProperties": False, "required": ["tasks"], "properties": {"tasks": tasks}}
+    return {"type": "json_schema", "json_schema": {"name": "botzip_plan", "strict": True, "schema": schema}}
+
+
 def _answer(spec, system, data, codex, token=None):
     prompt = _json(data)
     if spec["kind"] == "codex":
@@ -212,8 +225,11 @@ def _answer(spec, system, data, codex, token=None):
         except Exception:
             raise TeamError("로컬 Codex 실행에 실패했습니다. 설치 및 로그인 상태를 확인하세요.") from None
     else:
-        response = _http(spec, {"model": spec["model"], "stream": False, "messages": [
-            {"role": "system", "content": system}, {"role": "user", "content": prompt}]}, token)
+        request = {"model": spec["model"], "stream": False, "messages": [
+            {"role": "system", "content": system}, {"role": "user", "content": prompt}]}
+        if system == PLAN and spec.get("structured_plans"):
+            request["response_format"] = plan_format(data["specialists"])
+        response = _http(spec, request, token)
         try:
             choice = response["choices"][0]
             if choice.get("finish_reason") not in (None, "stop"):
@@ -237,7 +253,7 @@ def _inputs(question, context):
         raise TeamError("방 자료의 크기 또는 형식을 확인하세요.")
 
 
-def local_result(name, text):
+def local_result(name, text, english=False):
     if name == "할 일 정리":
         items = {}
         for line in text.splitlines():
@@ -245,7 +261,10 @@ def local_result(name, text):
                                  line.strip(), re.IGNORECASE)
             if match:
                 items[match[1]] = None
-        return "\n".join("- [ ] " + item for item in items) or "남은 할 일이 없어요. ‘- [ ]’ 또는 ‘할 일:’로 표시해 보세요."
+        if not items:
+            return ("No open tasks. Mark items with ‘- [ ]’ or ‘TODO:’." if english else
+                    "남은 할 일이 없어요. ‘- [ ]’ 또는 ‘할 일:’로 표시해 보세요.")
+        return "\n".join("- [ ] " + item for item in items)
     if name == "링크 모음":
         links = {}
         for link in re.findall(r"""https?://[^\s<>"'“”‘’]+""", text, re.IGNORECASE):
@@ -256,8 +275,13 @@ def local_result(name, text):
                     link = link[:len(link) - min(excess, len(link) - len(link.rstrip(right)))]
             if link.split("://", 1)[1]:
                 links[link] = None
-        return "\n".join(links) or "웹 주소가 없어요. http:// 또는 https://로 시작하는 주소를 찾아요."
+        if not links:
+            return ("No web links. Use URLs starting with http:// or https://." if english else
+                    "웹 주소가 없어요. http:// 또는 https://로 시작하는 주소를 찾아요.")
+        return "\n".join(links)
     if name == "글자 통계":
+        if english:
+            return f"{len(text)} characters including spaces · Words: {len(text.split())} · Lines: {len(text.splitlines())}"
         return f"공백 포함 {len(text)}자 · {len(text.split())}어절 · {len(text.splitlines())}줄"
     raise TeamError("알 수 없는 도구입니다.")
 

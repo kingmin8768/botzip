@@ -5,13 +5,14 @@ from http.server import ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import tempfile
 import threading
 import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
-from hub import Handler, Problem, Room
+from hub import Handler, Problem, Room, bind_hub
 import knowledge
 import team
 import workspace
@@ -67,6 +68,16 @@ class CompareTests(unittest.TestCase):
         self.assertIn("없어요", tasks[1]["result"])
         self.assertNotIn("보냈음", tasks[0]["result"])
 
+    def test_english_tool_output_is_generated_for_this_message_only(self):
+        tools = ["할 일 정리", "링크 모음", "글자 통계"]
+        for options in ({"language": "en"}, {}):
+            self.room.send(self.message(tools, "Read this", **options))
+        first, second = self.room.history()
+        self.assertIn("No open tasks", first["tasks"][0]["result"])
+        self.assertIn("No web links", first["tasks"][1]["result"])
+        self.assertIn("9 characters", first["tasks"][2]["result"])
+        self.assertIn("9자", second["tasks"][2]["result"])
+
     def test_invited_http_bot_receives_only_the_explicit_message(self):
         from examples.word_count import WordCount
 
@@ -85,6 +96,46 @@ class CompareTests(unittest.TestCase):
                     self.assertEqual(invoke.call_args.args[1:3], ("내 문장", ""))
                 task = self.room.history()[-1]["tasks"][0]
                 self.assertEqual(task["result"], "공백 포함 4자 · 2어절")
+            finally:
+                server.shutdown()
+
+    @unittest.skipUnless(os.getenv("BOTZIP_TEST_BROWSER") == "1", "opt-in Playwright Chromium test")
+    def test_english_is_opt_in_and_never_translates_drafts_or_saved_messages(self):
+        from playwright.sync_api import expect, sync_playwright
+
+        with bind_hub(0) as server, sync_playwright() as pw:
+            server.room = self.room
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                browser = pw.chromium.launch()
+                page = browser.new_page(locale="en-US")
+                page.set_default_timeout(4500)
+                url = f"http://127.0.0.1:{server.server_port}"
+                page.goto(url + "/?room=1")
+                expect(page.locator("html")).to_have_attribute("lang", "ko")
+                page.locator("#body").fill("프로젝트 설정")
+                page.get_by_role("button", name="English", exact=True).click()
+                expect(page.locator("#body")).to_have_value("프로젝트 설정")
+                expect(page.locator("html")).to_have_attribute("lang", "en")
+                page.locator("#body").fill("")
+                page.get_by_role("button", name="Organize book club notes").click()
+                expect(page.locator("#body")).to_have_value(re.compile("Book club"))
+                page.get_by_role("button", name="Send message").click()
+                expect(page.locator(".answer").first).to_contain_text("To-do list")
+                expect(page.locator(".answer").last).to_contain_text("Links")
+                page.locator("#body").fill("프로젝트 설정")
+                page.locator("#send").click()
+                expect(page.locator(".bubble").last).to_have_text("프로젝트 설정")
+                page.goto(url + "/connect?room=1")
+                expect(page.locator("#page-title")).to_have_text("Add connection")
+                page.get_by_role("button", name="Ollama").click()
+                expect(page.locator("#list-models")).to_have_text("List models on this PC")
+                page.goto(url + "/?room=1")
+                expect(page.locator(".bubble").last).to_have_text("프로젝트 설정")
+                page.get_by_role("button", name="한국어", exact=True).click()
+                expect(page.locator(".answer").first).to_contain_text("할 일 정리")
+                self.assertEqual(len(self.room.history()), 2)
+                browser.close()
             finally:
                 server.shutdown()
 

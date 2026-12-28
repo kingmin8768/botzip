@@ -9,6 +9,7 @@
   <title>연결 · 봇집</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/connect.css">
+  <script defer src="/locale.js"></script>
   <script defer src="/avatars.js"></script>
   <script defer src="/connect.js"></script>
 </head>
@@ -121,6 +122,7 @@
               <div id="presets">
                 <button type="button" class="secondary" data-preset="Ollama">Ollama</button>
                 <button type="button" class="secondary" data-preset="LM Studio">LM Studio</button>
+                <button type="button" class="secondary" data-preset="llama.cpp">llama.cpp</button>
                 <button type="button" class="secondary" data-preset="OpenAI">OpenAI API</button>
                 <button type="button" class="secondary" data-preset="글자봇">글자봇 예제</button>
               </div>
@@ -259,6 +261,8 @@
               <label for="model">모델 ID</label><input id="model" required maxlength="200">
               <label for="model-timeout">응답 대기 시간(초) <small>선택</small></label>
               <input type="number" id="model-timeout" min="1" max="660" step="1" placeholder="30">
+              <label class="check"><input type="checkbox" id="structured-plans"> @메인 업무 배정에 JSON Schema 사용</label>
+              <p class="hint">구조화된 출력을 지원하는 서버에서만 켜세요. 일반 대화에는 적용되지 않아요.</p>
             </fieldset>
             <fieldset data-kinds="openai http">
               <label for="token">Bearer 토큰 <small>선택</small></label>
