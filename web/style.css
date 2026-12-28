@@ -164,6 +164,14 @@ h1 { font-weight:730; font-size:19px; letter-spacing:-.025em; line-height:1.35; 
 #composer[data-direct="true"] { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:6px 12px; }
 #composer[data-direct="true"] :is(#forward,#codex-note) { grid-column:1 / -1; }
 #composer:focus-within { border-color:var(--accent); outline:1px solid var(--accent); }
+#mention-list { max-height:min(184px,22dvh); overflow:auto; margin:-6px -6px 10px; border-bottom:1px solid var(--line); }
+#mention-list button { display:flex; align-items:center; gap:8px; width:100%; padding:6px 8px; min-height:44px; border-radius:10px; text-align:left; font-size:14px; }
+#mention-list .chat-avatar { width:30px; height:30px; }
+#mention-list span,#mention-list strong { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+#mention-list strong { flex:none; max-width:55%; }
+#mention-list span { color:var(--muted); font-size:13px; }
+#mention-list button:hover { background:var(--paper); }
+#mention-list button[aria-selected="true"] { background:var(--mint); }
 #body { display:block; width:100%; resize:none; border:0; outline:0; padding:0 3px; font-size:16px; field-sizing:content; min-height:46px; max-height:20dvh; }
 #composer[data-direct="true"] #body { min-height:26px; }
 .mentions { display:flex; align-items:center; gap:6px; }
@@ -275,6 +283,8 @@ dialog::backdrop { background:#132c3566; }
 }
 @media(max-width:370px) {
   .mentions .icon { display:none; }
+  :lang(en) .views .icon { display:none; }
+  :lang(en) .views a { padding-inline:5px; white-space:nowrap; }
   .mentions button { padding-inline:6px; }
   #try-compare .icon { display:none; }
 }

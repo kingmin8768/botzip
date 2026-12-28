@@ -278,14 +278,18 @@
     listStatus(ui("채팅 목록을 불러올 수 없습니다. 다시 연결하는 중입니다."));
   }
 
-  function renderTeam() {
+  function teamMembers() {
     const members = [{name:main, role:ui("초대한 팀원에게 일을 분담하고 결과를 정리합니다.")}];
     for (const name of invited()) {
       if (name === main || !available(name) || (factId !== null && !acceptsFact(name))) continue;
       const member = workspace.team.find(m => m.name === name);
       members.push(member ?? {name, role:name === "폴더봇" ? ui("로컬 폴더 조회") : "Codex CLI"});
     }
-    $("team").replaceChildren(...members.map(member => {
+    return members;
+  }
+
+  function renderTeam() {
+    $("team").replaceChildren(...teamMembers().map(member => {
       const el = button(undefined, () => {
         $("team-dialog").close();
         mention(member.name);
@@ -466,6 +470,7 @@
     const text = input.value.trimStart();
     const direct = channel?.direct;
     const comparing = targets.length > 0;
+    const incomplete = !direct && !comparing && /^@\S*$/.test(text.trimEnd());
     const name = comparing ? null : direct || text.match(/^@(\S+)/)?.[1];
     const invalid = name && !available(name);
     const needsCLI = room && !room.codex && (name === codeBot || (name === main && room.mainNeedsCodex));
@@ -501,7 +506,7 @@
     const fact = factId === null ? null : room?.facts.find(f => f.id === factId);
     if (needsCLI) notice = (name === main ? ui("메인에 사용할 모델을 연결하거나 Codex CLI를 설치하세요. ") :
       ui("코드봇을 쓰려면 Codex CLI 설치와 로그인 후 봇집을 다시 시작하세요. ")) + notice;
-    $("setup-link").hidden = !needsCLI;
+    $("setup-link").hidden = !needsCLI || !suggestions.hidden;
     $("forward").hidden = !comparing && parentId === null && !fact;
     $("forward-label").textContent = comparing ? targets.map(recipient).join(" · ") : fact ? ui("지식 #") + fact.id + " · " + factText(fact) :
       parentId === null ? "" : ui("답변 #") + parentId + ui(" 전달");
@@ -511,9 +516,9 @@
     input.placeholder = comparing ? ui("선택한 대상에게 보낼 메시지") :
       direct ? direct + ui("에게 메시지 보내기") : ui("메모를 쓰거나 @이름으로 팀원을 불러 보세요");
     $("codex-note").textContent = notice;
-    $("codex-note").hidden = !notice;
+    $("codex-note").hidden = !notice || !suggestions.hidden;
     const locked = busy || !room || !channel;
-    $("send").disabled = locked || !text || Boolean(invalid) || emptyTeam || cannotUsePin || needsCLI || missingTarget;
+    $("send").disabled = locked || !text || incomplete || Boolean(invalid) || emptyTeam || cannotUsePin || needsCLI || missingTarget;
     input.readOnly = locked;
     for (const el of document.querySelectorAll("[data-start], [data-mention], #pick-team, .handoff, #cancel")) {
       el.disabled = locked;
@@ -549,9 +554,62 @@
     controls();
     input.focus();
   };
-  input.addEventListener("input", controls);
+  const suggestions = $("mention-list");
+  const aliases = new Map([[main, "main lead"], ["폴더봇", "folder"], [codeBot, "code codex"]]);
+
+  function hideSuggestions() {
+    suggestions.hidden = true;
+    input.removeAttribute("aria-activedescendant");
+  }
+
+  function highlight(option) {
+    suggestions.querySelector('[aria-selected="true"]')?.setAttribute("aria-selected", "false");
+    option.setAttribute("aria-selected", "true");
+    input.setAttribute("aria-activedescendant", option.id);
+    option.scrollIntoView({block:"nearest"});
+  }
+
+  function suggest() {
+    hideSuggestions();
+    const prefix = input.value.trimStart().match(/^@(\S*)$/);
+    if (!prefix || channel?.direct || targets.length || !room || busy) return;
+    const query = prefix[1].toLowerCase();
+    const matches = teamMembers().filter(({name}) => name.toLowerCase().includes(query) ||
+      aliases.get(name)?.includes(query));
+    if (!matches.length) return;
+    suggestions.replaceChildren(...matches.map((member, i) => {
+      const option = button(undefined, () => {
+        hideSuggestions();
+        draft(member.name, "", member.name === codeBot ? parentId : null, factId);
+      });
+      option.id = "mention-" + i;
+      option.tabIndex = -1;
+      option.setAttribute("role", "option");
+      option.onpointerdown = event => event.preventDefault();
+      option.append(avatar([member.name]), element("strong", "@" + member.name), element("span", roleOf(member)));
+      return option;
+    }));
+    suggestions.hidden = false;
+    highlight(suggestions.children[matches.findIndex(m => m.name === prefix[1])] ?? suggestions.firstElementChild);
+  }
+
+  input.addEventListener("blur", hideSuggestions);
+  input.addEventListener("input", () => {
+    suggest();
+    controls();
+  });
   input.addEventListener("keydown", event => {
-    if (event.key === "Enter" && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
+    if (event.isComposing || event.keyCode === 229 || event.shiftKey) return;
+    if (!suggestions.hidden && ["ArrowUp", "ArrowDown", "Enter", "Escape"].includes(event.key)) {
+      event.preventDefault();
+      const active = $(input.getAttribute("aria-activedescendant"));
+      if (event.key === "ArrowDown") highlight(active.nextElementSibling || suggestions.firstElementChild);
+      else if (event.key === "ArrowUp") highlight(active.previousElementSibling || suggestions.lastElementChild);
+      else if (event.key === "Escape") { hideSuggestions(); controls(); }
+      else active.click();
+      return;
+    }
+    if (event.key === "Enter") {
       event.preventDefault();
       if (!$("send").disabled) form.requestSubmit();
     }

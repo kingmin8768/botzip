@@ -62,6 +62,7 @@ window.BotzipLocale = (() => {
     "첨부 해제": "Remove",
     "연결 설정 열기": "Open connection settings",
     "메시지": "Message",
+    "이 방의 팀원": "Bots in this room",
     "메모를 쓰거나 @이름으로 팀원을 불러 보세요": "Leave a note or mention a bot with @",
     "팀원 선택": "Team",
     "함께 묻기": "Ask together",
