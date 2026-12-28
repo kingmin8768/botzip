@@ -12,7 +12,7 @@ if /i "%~1"=="--word-count" (
 if errorlevel 1 (
     echo.
     echo Check the message above. The source archive requires Python 3.10 or newer.
-    echo For a bundled Python, use botzip-windows-x64.zip from GitHub Releases.
+    echo For a bundled Python, choose the Windows x64 or ARM64 ZIP from GitHub Releases.
     pause
     exit /b 1
 )

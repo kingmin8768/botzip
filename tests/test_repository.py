@@ -26,7 +26,8 @@ ROOT = Path(__file__).resolve().parents[1]
 class RepositoryTest(unittest.TestCase):
     @unittest.skipUnless((ROOT / ".git").exists() and shutil.which("git"), "requires a Git checkout")
     def test_archive_dates_use_utc_even_when_built_in_korea(self):
-        epoch = int(subprocess.check_output(["git", "show", "-s", "--format=%ct", "HEAD"], cwd=ROOT))
+        epoch = int(subprocess.check_output(["git", "show", "-s", "--format=%ct", "HEAD"],
+                                            cwd=ROOT, env=os.environ))
         with tempfile.TemporaryDirectory() as tmp, patch.object(package, "DIST", Path(tmp)), \
                 patch.dict(os.environ, TZ="KST-9"), patch.object(sys, "argv", ["package.py"]), \
                 redirect_stdout(io.StringIO()):

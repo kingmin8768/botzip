@@ -116,7 +116,7 @@ def main():
     DIST.mkdir(exist_ok=True)
     source = DIST / "botzip-source.zip"
     tree, timestamp = subprocess.check_output(["git", "show", "-s", "--format=%T %ct", "HEAD"],
-                                              cwd=ROOT, text=True).split()
+                                              cwd=ROOT, env=os.environ, text=True).split()
     # ZIP stores local date fields. Use UTC so conversion to tar never adds the builder's time offset.
     subprocess.run(["git", "archive", "--format=zip", "--prefix=botzip/", "--mtime=@" + timestamp,
                     "-o", str(source), tree], cwd=ROOT, env=dict(os.environ, TZ="UTC"), check=True)
