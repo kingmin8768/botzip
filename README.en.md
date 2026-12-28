@@ -57,6 +57,8 @@ If your browser does not open, use the URL printed in the terminal. Stop with `C
 | Compare answers | Choose **Ask together**, select 2–4 tools or invited bots and send one message. Replies arrive independently. If one bot fails, the others keep their answers. |
 | Split the work | Type `@lead` and press Enter to insert `@메인`. Ask it to assign work. The coordinator delegates up to four tasks to invited bots and returns a summary in the same room. |
 
+The lead can rephrase a request or skip a bot you mentioned. **To send the same text to every intended bot, select them in Ask together.** To count the original characters, choose **Text stats** or send the text directly to a word count bot. Check the task instructions and individual replies below the summary for details the model may have missed.
+
 A plain group message saves a note. Try `Book club → meets on → Saturday` and open **Knowledge graph**. Select the relationship to find its source. **Ctrl+K** (Mac **⌘K**) finds rooms and bots.
 
 ## Connect a local model
