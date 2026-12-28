@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -83,21 +84,29 @@ def check(archive):
         machine = subprocess.check_output([python, "-I", "-B", "-c", probe], text=True).strip().lower()
         assert machine == platform.machine().lower(), machine
         assert ("arm64" in archive.name) == (machine in ("arm64", "aarch64")), machine
+        if os.environ.get("BOTZIP_TEST_NATIVE_VAULT") == "1":
+            subprocess.run([python, "-B", "-X", "utf8", "-m", "unittest",
+                            "tests.test_credential_vault.VaultTest.test_real_native_vault_survives_separate_python_process"],
+                           cwd=folder / "botzip", check=True)
         (folder / "독서 모임" / "책 42").mkdir(parents=True)
-        with launch(folder) as url:
-            with urlopen(url, timeout=10) as response:
-                assert b'id="try-compare"' in response.read()
-            assert "책 42" in send(url, body="@폴더봇 목록")["reply"]
-            with launch(folder, example=True) as endpoint:
-                bot = api(url, "connections/connect", label="예제", spec={"kind": "http", "url": endpoint + "/ask"})
+        with launch(folder, example=True) as endpoint:
+            with launch(folder) as url:
+                with urlopen(url, timeout=10) as response:
+                    assert b'id="try-compare"' in response.read()
+                assert "책 42" in send(url, body="@폴더봇 목록")["reply"]
+                # Exercise Windows DPAPI with a disposable value in the temporary workspace.
+                secret = secrets.token_urlsafe(32) if os.name == "nt" else None
+                bot = api(url, "connections/connect", label="예제", secret=secret,
+                          spec={"kind": "http", "url": endpoint + "/ask"})
                 api(url, "connections/bot", connection=bot["id"], name="글자봇", role="글자 수")
                 result = send(url, body="봇집 첫 연결", compare=["글자봇", "글자 통계"])
                 assert [task["result"] for task in result["tasks"]] == [
                     "공백 포함 7자 · 3어절", "공백 포함 7자 · 3어절 · 1줄"]
-        with launch(folder) as reopened:
-            assert reopened == url
-            assert api(reopened, "room?room=1")["turns"][-1] == result
-            assert api(reopened, "connections?room=1")["connections"][0]["label"] == "예제"
+            with launch(folder) as reopened:
+                assert reopened == url
+                assert api(reopened, "room?room=1")["turns"][-1] == result
+                assert api(reopened, "connections?room=1")["connections"][0]["label"] == "예제"
+                assert send(reopened, body="@글자봇 다시 연결")["reply"] == "공백 포함 5자 · 2어절"
         print(f"{archive.name} · {machine} · launch, folders, HTTP bot, comparison and restart passed")
 
 

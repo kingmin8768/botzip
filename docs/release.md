@@ -18,8 +18,8 @@ python -m zipfile -t dist/botzip-source.zip
 ```
 
 3. [패키징 코드](../scripts/package.py)는 다운로드와 캐시 파일 모두 SHA-256을 대조합니다. Windows는 [CPython 3.14.11 임베디드 ZIP](https://www.python.org/downloads/release/python-31411/)을 사용하고 `python314._pth`에 상위 경로를 추가합니다. Mac과 Linux는 [Astral의 CPython 3.14.11 빌드](https://github.com/astral-sh/python-build-standalone/releases/tag/20261215)의 `install_only_stripped`를 사용합니다. 같은 태그의 [런타임 라이선스](https://github.com/astral-sh/python-build-standalone/tree/20261215)를 `runtime/licenses/`에 함께 넣습니다. 버전을 바꾸면 대상별 출처, 체크섬, 필수 고지와 실행 경로를 함께 확인합니다.
-4. 각 압축 파일에 앱의 `LICENSE`, [웹 리소스 출처와 라이선스](../web/vendor/PROVENANCE.md), 테스트, 예제가 포함됐는지 검사합니다. `.git`, 첨부파일, 대화 DB, 개인 연결 파일, 모델은 제외합니다. 소스 ZIP을 빈 위치에 풀고 `botzip`에서 `python -B -X utf8 -m unittest discover -s tests -t .`를 다시 실행합니다. Git 검사 한 건은 소스 ZIP에서 생략됩니다.
-5. 해당 OS와 CPU에서 직접 만든 아카이브로 `python scripts/check_portable.py dist/botzip-linux-x64.tar.gz`처럼 실행합니다. 이 검사는 임시 작업실을 사용하며 예제 서버용 로컬 9090 포트가 필요합니다. 실행, 폴더 목록, 글자봇, 결과 비교, 재시작 후 연결과 대화를 확인합니다. 데스크톱에서는 브라우저 자동 열기, 언어 전환, 작은 화면도 확인하세요. Mac 공증 여부와 실제 기기에서 확인한 범위는 구분합니다.
+4. 각 압축 파일에 앱의 `LICENSE`, [웹 리소스 출처와 라이선스](../web/vendor/PROVENANCE.md), 테스트, 예제가 포함됐는지 검사합니다. `.git`, 첨부파일, 대화 DB, 개인 연결 파일, 모델은 제외합니다. 소스 ZIP을 빈 위치에 풀고 `botzip`에서 `python -B -X utf8 -m unittest discover -s tests -t .`를 다시 실행합니다. Git 체크아웃이 필요한 검사는 소스 ZIP에서 생략됩니다.
+5. 해당 OS와 CPU에서 직접 만든 아카이브로 `python scripts/check_portable.py dist/botzip-linux-x64.tar.gz`처럼 실행합니다. 이 검사는 임시 작업실을 사용하며 예제 서버용 로컬 9090 포트가 필요합니다. 실행, 폴더 목록, 글자봇, 결과 비교, 재시작 후 대화 복원과 봇의 새 답변을 확인합니다. 데스크톱에서는 브라우저 자동 열기, 언어 전환, 작은 화면도 확인하세요. Mac 공증 여부와 실제 기기에서 확인한 범위는 구분합니다.
 6. [CI](../.github/workflows/ci.yml)는 여섯 환경에서 각 실행기를 검사합니다. main 푸시의 성공한 실행에서 배포 파일을 하루 동안 받을 수 있습니다. CI 결과를 사용한다면 업로드한 파일을 감싼 보관용 ZIP을 먼저 풀고, 그 안의 실제 배포 파일을 검사하세요.
 7. 소스 ZIP과 실행용 여섯 파일의 최종 SHA-256을 `SHA256SUMS.txt`에 기록하고 같은 커밋의 릴리스에 첨부합니다. 실행기별 압축 방식이 달라지면 내부 파일과 실행 권한까지 대조하세요. 로그인 없이 다시 다운로드해 Windows에서는 `Get-FileHash`, Linux에서는 `sha256sum -c SHA256SUMS.txt`, Mac에서는 `shasum -a 256 -c SHA256SUMS.txt`로 확인합니다.
 

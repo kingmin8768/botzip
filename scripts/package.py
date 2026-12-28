@@ -4,6 +4,7 @@ import argparse
 import calendar
 import gzip
 import hashlib
+import os
 from pathlib import Path
 import posixpath
 import shutil
@@ -116,8 +117,9 @@ def main():
     source = DIST / "botzip-source.zip"
     tree, timestamp = subprocess.check_output(["git", "show", "-s", "--format=%T %ct", "HEAD"],
                                               cwd=ROOT, text=True).split()
+    # ZIP stores local date fields. Use UTC so conversion to tar never adds the builder's time offset.
     subprocess.run(["git", "archive", "--format=zip", "--prefix=botzip/", "--mtime=@" + timestamp,
-                    "-o", str(source), tree], cwd=ROOT, check=True)
+                    "-o", str(source), tree], cwd=ROOT, env=dict(os.environ, TZ="UTC"), check=True)
     files = [source]
     if not args.all:
         targets = [args.target] if args.target else []

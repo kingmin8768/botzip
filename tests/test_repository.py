@@ -1,5 +1,7 @@
 """Distribution checks that do not need a network connection."""
 
+import calendar
+from contextlib import redirect_stdout
 import hashlib
 import io
 import os
@@ -7,6 +9,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -21,6 +24,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class RepositoryTest(unittest.TestCase):
+    @unittest.skipUnless((ROOT / ".git").exists() and shutil.which("git"), "requires a Git checkout")
+    def test_archive_dates_use_utc_even_when_built_in_korea(self):
+        epoch = int(subprocess.check_output(["git", "show", "-s", "--format=%ct", "HEAD"], cwd=ROOT))
+        with tempfile.TemporaryDirectory() as tmp, patch.object(package, "DIST", Path(tmp)), \
+                patch.dict(os.environ, TZ="KST-9"), patch.object(sys, "argv", ["package.py"]), \
+                redirect_stdout(io.StringIO()):
+            package.main()
+            with zipfile.ZipFile(Path(tmp) / "botzip-source.zip") as archive:
+                date = archive.getinfo("botzip/start.sh").date_time
+                self.assertAlmostEqual(calendar.timegm(date), epoch, delta=1)  # ZIP rounds to two seconds.
+
     def test_portable_build_requires_the_pinned_runtime_and_keeps_its_license(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)

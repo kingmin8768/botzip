@@ -53,6 +53,8 @@ jobs:
       - name: Package and run on the target OS
         if: matrix.target
         timeout-minutes: 5
+        env:
+          BOTZIP_TEST_NATIVE_VAULT: ${{ runner.os == 'macOS' && '1' || '0' }}
         run: |
           python scripts/package.py --target ${{ matrix.target }}
           python scripts/check_portable.py dist/botzip-${{ matrix.target }}.${{ runner.os == 'Windows' && 'zip' || 'tar.gz' }}
