@@ -1,8 +1,10 @@
 import concurrent.futures
 from contextlib import closing
+from email.message import Message
 import hashlib
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -12,7 +14,7 @@ import sys
 import tempfile
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 import bridge
@@ -181,6 +183,31 @@ class BridgeTest(unittest.TestCase):
         self.addCleanup(thread.join)
         self.addCleanup(server.shutdown)
         return server.server_port
+
+    def test_rejection_sends_error_before_a_bounded_read_of_late_body_bytes(self):
+        for payload in (b"{}", b"x" * 100000, None):
+            with self.subTest(size=len(payload) if payload else None):
+                handler = Handler.__new__(Handler)
+                handler.path = "/api/bridge/hello"
+                handler.server = Mock(server_port=8000)
+                handler.headers = Message()
+                for name, value in {"Host": "127.0.0.1:8000", "Content-Type": "application/json",
+                                    "Authorization": "Bearer fixture", "Content-Length": "999999"}.items():
+                    handler.headers[name] = value
+                handler.connection = Mock()
+                stream = BytesIO(payload or b"")
+                handler.rfile = stream if payload else Mock()
+                if payload is None:
+                    handler.rfile.read1.side_effect = TimeoutError
+                handler.json = Mock(side_effect=lambda code, data: self.assertEqual(stream.tell(), 0))
+                handler.do_POST()
+                self.assertEqual(handler.json.call_args.args[0], 413)
+                self.assertTrue(handler.close_connection)
+                handler.connection.settimeout.assert_called_once()
+                self.assertLessEqual(handler.connection.settimeout.call_args.args[0], 0.2)
+                if payload:
+                    self.assertGreaterEqual(stream.tell(), 2)
+                    self.assertLessEqual(stream.tell(), 65536)
 
     def test_http_boundary(self):
         port = self.start_http()

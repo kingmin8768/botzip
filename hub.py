@@ -629,6 +629,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(HTTPStatus.NOT_FOUND)
 
     def do_POST(self):
+        unread_body = True
         try:
             origin = self.headers.get("Origin")
             if not self.local_host() or origin not in (None, "http://" + self.headers["Host"]):
@@ -649,7 +650,9 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 65536:
                 raise Problem(413, "메시지 크기를 확인하세요.")
-            data = json.loads(self.rfile.read(length).decode("utf-8"))
+            raw = self.rfile.read(length)
+            unread_body = False
+            data = json.loads(raw.decode("utf-8"))
             if not isinstance(data, dict):
                 raise Problem(400, "JSON 객체를 보내 주세요.")
             room = self.server.room
@@ -716,6 +719,15 @@ class Handler(BaseHTTPRequestHandler):
             self.json(400, {"error": str(error)})
         except Problem as error:
             self.json(error.status, {"error": str(error)})
+            if unread_body:
+                # Closing over an arriving POST body can reset the socket on Windows.
+                # The error is already sent. Discard at most one bounded read before closing.
+                self.close_connection = True
+                try:
+                    self.connection.settimeout(0.1)
+                    self.rfile.read1(65536)
+                except OSError:
+                    pass
         except PermissionError:
             self.json(403, {"error": "이 연결에 허용된 요청인지 확인하세요."})
         except RuntimeError as error:
